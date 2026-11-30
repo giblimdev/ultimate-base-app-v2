@@ -181,6 +181,7 @@ model User {
   savePlantes   SavePlantes[]
   savePosts     SavePosts[]
   scrums        Scrum[]
+  ingredients   Ingredient[]
 
   @@index([platformRole])
   @@map("user")
@@ -1304,21 +1305,41 @@ model Scrum {
   author      User?      @relation(fields: [authorId], references: [id], onDelete: SetNull)
 }
 
+////////////////////////////
+/////     Recettes     /////
+////////////////////////////
+
+//enum IngredientCategories {
+//  EXEMPLE
+//}
+model Ingredient {
+  id              String    @id @default(cuid())
+  saveIngredients Json?     @db.JsonB
+  authorId        String? // FK vers User (auteur du contenu)
+  createdAt       DateTime  @default(now()) // date de création
+  updatedAt       DateTime  @updatedAt // date de dernière modification
+  deletedAt       DateTime?
+  author          User?     @relation(fields: [authorId], references: [id], onDelete: SetNull)
+
+  saveReciepes SaveReciepes[]
+}
+
+model SaveReciepes {
+  id           String       @id @default(cuid())
+  saveReciepes Json?        @db.JsonB
+  Ingredients  Ingredient[]
+  workspaceId  String?
+  authorId     String? // FK vers User (auteur du contenu)
+  createdAt    DateTime     @default(now()) // date de création
+  updatedAt    DateTime     @updatedAt // date de dernière modification
+  deletedAt    DateTime?
+  workspace    Workspace?   @relation(fields: [workspaceId], references: [id], onDelete: Cascade) // suppression workspace → suppression posts
+  author       User?        @relation(fields: [authorId], references: [id], onDelete: SetNull)
+}
+
 ///////////////////////////
 /////     DB JSON     /////
 ///////////////////////////
-
-model SaveReciepes {
-  id           String     @id @default(cuid())
-  saveReciepes Json?      @db.JsonB
-  workspaceId  String?
-  authorId     String? // FK vers User (auteur du contenu)
-  createdAt    DateTime   @default(now()) // date de création
-  updatedAt    DateTime   @updatedAt // date de dernière modification
-  deletedAt    DateTime?
-  workspace    Workspace? @relation(fields: [workspaceId], references: [id], onDelete: Cascade) // suppression workspace → suppression posts
-  author       User?      @relation(fields: [authorId], references: [id], onDelete: SetNull)
-}
 
 model SavePlantes {
   id          String     @id @default(cuid())

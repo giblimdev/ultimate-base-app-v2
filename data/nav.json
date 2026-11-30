@@ -45,6 +45,12 @@
         "status": "ready"
       },
       {
+        "label": "Nouveau Projets",
+        "href": "/scrum/projects/new",
+        "icon": "FolderKanban",
+        "status": "ready"
+      },
+      {
         "label": "Importer un projet",
         "href": "/scrum/projects/import",
         "icon": "FileCode2",
@@ -115,6 +121,12 @@
       {
         "label": "Onboarding",
         "href": "/business",
+        "icon": "Briefcase",
+        "status": "ready"
+      },
+      {
+        "label": "Recettes",
+        "href": "/business/reciep",
         "icon": "Briefcase",
         "status": "ready"
       },

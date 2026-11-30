@@ -41,9 +41,9 @@ PIÈGES :
      doit rester léger (skeleton, texte).
 
 CONVENTIONS PROJET :
-  • Tokens shadcn uniquement (bg-card, text-muted-foreground…).
-  • Mobile first (grid-cols-1 md:grid-cols-2).
-  • En-tête Genesis obligatoire.
+- Tokens shadcn uniquement (bg-card, text-muted-foreground…).
+- Mobile first (grid-cols-1 md:grid-cols-2).
+- En-tête Genesis obligatoire.
 
 ecosystem:       ScrumProjects = [
                    "@/app/(app)/scrum/projects/page.tsx",
@@ -55,7 +55,7 @@ ecosystem:       ScrumProjects = [
 relatedFiles:    ["@/lib/scrum/queries.ts",
                   "@/lib/scrum/types.ts",
                   "@/app/(app)/scrum/page.tsx"]
-imports:         ["react", "next/server", "@/lib/scrum/queries",
+imports:         ["react", "next/link", "next/server", "@/lib/scrum/queries",
                   "@/components/ui/card", "@/components/ui/badge"]
 exports:         ["default ProjectsPage"]
 useBy:           []
@@ -66,6 +66,7 @@ metaDataChecked: ✘false
 scriptChecked:   ✘false
 */
 import { Suspense } from "react";
+import Link from "next/link";
 import { connection } from "next/server";
 import {
   Card,
@@ -78,9 +79,9 @@ import { Badge } from "@/components/ui/badge";
 import { listScrumProjects } from "@/lib/scrum/queries";
 
 /**
- * Sous-composant dynamique : charge les projets et les affiche.
- * Isolé + enveloppé dans <Suspense> pour que Next 16 ne tente pas
- * de le prérendre (Prisma → randomBytes → build KO sinon).
+- Sous-composant dynamique : charge les projets et les affiche.
+- Isolé + enveloppé dans <Suspense> pour que Next 16 ne tente pas
+- de le prérendre (Prisma → randomBytes → build KO sinon).
  */
 async function ProjectsList() {
   // ⚠️ OBLIGATOIRE et EN PREMIER : force le rendu à la requête.
@@ -106,40 +107,43 @@ async function ProjectsList() {
   return (
     <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
       {projects.map((project) => (
-        <Card
+        <Link
           key={project.id}
-          className="border-border/60 bg-card/80 transition-colors hover:border-primary/30"
+          href={`/scrum/projects/${project.id}`}
+          className="group block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <CardHeader>
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0 flex-1">
-                <CardTitle className="truncate text-base">
-                  {project.name}
-                </CardTitle>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {project.key} · {project.methodology}
-                </p>
+          <Card className="h-full border-border/60 bg-card/80 transition-colors group-hover:border-primary/40 group-hover:bg-card">
+            <CardHeader>
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0 flex-1">
+                  <CardTitle className="truncate text-base">
+                    {project.name}
+                  </CardTitle>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {project.key} · {project.methodology}
+                  </p>
+                </div>
+                <Badge variant="secondary" className="shrink-0">
+                  {project.status}
+                </Badge>
               </div>
-              <Badge variant="secondary" className="shrink-0">
-                {project.status}
-              </Badge>
-            </div>
-            {project.description ? (
-              <CardDescription className="line-clamp-3 text-xs">
-                {project.description}
-              </CardDescription>
-            ) : null}
-          </CardHeader>
-          <CardContent className="flex flex-wrap gap-2 pt-0 text-xs text-muted-foreground">
-            <span>{project.counts.epics} epics</span>
-            <span>·</span>
-            <span>{project.counts.userStories} stories</span>
-            <span>·</span>
-            <span>{project.counts.tasks} tasks</span>
-            <span>·</span>
-            <span>{project.progressPercent}%</span>
-          </CardContent>
-        </Card>
+              {project.description ? (
+                <CardDescription className="line-clamp-3 text-xs">
+                  {project.description}
+                </CardDescription>
+              ) : null}
+            </CardHeader>
+            <CardContent className="flex flex-wrap gap-2 pt-0 text-xs text-muted-foreground">
+              <span>{project.counts.epics} epics</span>
+              <span>·</span>
+              <span>{project.counts.userStories} stories</span>
+              <span>·</span>
+              <span>{project.counts.tasks} tasks</span>
+              <span>·</span>
+              <span>{project.progressPercent}%</span>
+            </CardContent>
+          </Card>
+        </Link>
       ))}
     </div>
   );
