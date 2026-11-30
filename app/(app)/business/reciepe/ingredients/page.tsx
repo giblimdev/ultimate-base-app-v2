@@ -8,16 +8,19 @@ generic:         false
 role:            Liste des ingrédients actifs (deletedAt = null). Affiche
                  chaque Ingredient (JsonB saveIngredients) en carte, avec
                  actions : éditer, soft delete. Bouton "Nouveau" et
-                 "Corbeille". Bloc JSON exportable via serializeIngredientsToImportJson.
-flow:            Server Component → prisma.ingredient.findMany →
-                 IngredientCard[] → Client actions (DeleteIngredientButton).
-                 Bouton copie JSON côté client (IngredientListJsonExport).
+                 "Corbeille". Bloc JSON exportable.
+                 Rendu dynamique via await connection() dans un composant
+                 enfant enveloppé de <Suspense> (cacheComponents: true).
+flow:            IngredientsPage → <Suspense> → IngredientsList
+                 (await connection() → prisma.ingredient.findMany →
+                 IngredientCard[] → DeleteIngredientButton → export JSON).
 ecosystem:       Ingredient = [ ...voir lib/validations/ingredient.ts... ]
-relatedFiles:    ["@/lib/prisma", "@/components/ingredient/IngredientCard.tsx",
+relatedFiles:    ["@/lib/db", "@/components/ingredient/IngredientCard.tsx",
                   "@/components/ingredient/DeleteIngredientButton.tsx",
                   "@/lib/ingredient/serialize-ingredients.ts"]
-imports:         ["next/link", "@/lib/prisma", "@/components/ui/button",
-                  "@/components/ui/card", "@/components/ingredient/IngredientCard",
+imports:         ["react", "next/server", "next/link", "@/lib/db",
+                  "@/components/ui/button", "@/components/ui/card",
+                  "@/components/ingredient/IngredientCard",
                   "@/components/ingredient/DeleteIngredientButton",
                   "@/lib/ingredient/serialize-ingredients"]
 exports:         ["default IngredientsPage"]
@@ -29,17 +32,19 @@ pathChecked:     ✘false
 metaDataChecked: ✘false
 scriptChecked:   ✘false
 */
+import { Suspense } from "react";
+import { connection } from "next/server";
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { prisma } from "@/lib/prisma";
+import { prisma } from "@/lib/db";
 import { IngredientCard } from "@/components/ingredient/IngredientCard";
 import { DeleteIngredientButton } from "@/components/ingredient/DeleteIngredientButton";
 import { serializeIngredientsToImportJson } from "@/lib/ingredient/serialize-ingredients";
 
-export const dynamic = "force-dynamic";
+async function IngredientsList() {
+  await connection();
 
-export default async function IngredientsPage() {
   const ingredients = await prisma.ingredient.findMany({
     where: { deletedAt: null },
     orderBy: { createdAt: "desc" },
@@ -49,15 +54,15 @@ export default async function IngredientsPage() {
   const jsonExport = serializeIngredientsToImportJson(ingredients);
 
   return (
-    <main className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-8">
+    <>
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
             Ingrédients
           </h1>
           <p className="text-sm text-muted-foreground">
-            {ingredients.length} ingrédient{ingredients.length > 1 ? "s" : ""} actif
-            {ingredients.length > 1 ? "s" : ""}
+            {ingredients.length} ingrédient{ingredients.length > 1 ? "s" : ""}{" "}
+            actif{ingredients.length > 1 ? "s" : ""}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -92,9 +97,7 @@ export default async function IngredientsPage() {
               key={ing.id}
               id={ing.id}
               saveIngredients={ing.saveIngredients}
-              actions={
-                <DeleteIngredientButton id={ing.id} />
-              }
+              actions={<DeleteIngredientButton id={ing.id} />}
             />
           ))}
         </div>
@@ -110,6 +113,22 @@ export default async function IngredientsPage() {
           </pre>
         </CardContent>
       </Card>
+    </>
+  );
+}
+
+export default function IngredientsPage() {
+  return (
+    <main className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-8">
+      <Suspense
+        fallback={
+          <div className="text-sm text-muted-foreground">
+            Chargement des ingrédients…
+          </div>
+        }
+      >
+        <IngredientsList />
+      </Suspense>
     </main>
   );
 }

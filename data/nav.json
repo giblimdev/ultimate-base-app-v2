@@ -131,6 +131,12 @@
         "status": "ready"
       },
       {
+        "label": "Ingredients",
+        "href": "/business/reciepe/ingredients", 
+        "icon": "Briefcase",
+        "status": "ready"
+      },
+      {
         "label": "Administration",
         "href": "/business/admin",
         "icon": "Building2",

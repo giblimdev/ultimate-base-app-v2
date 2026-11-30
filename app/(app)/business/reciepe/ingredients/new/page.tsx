@@ -5,12 +5,15 @@ projectId:       <UltimateBaseApp>
 type:            page
 generic:         false
 
-role:            Page de création d'un Ingredient. Rend IngredientForm en
+role:            Page de création d'un Ingredient. Rend IngredientForm
                  mode "create".
-flow:            Server Component → header → IngredientForm mode create.
+                 Rendu dynamique via <Suspense> : connection() est appelé
+                 dans un composant enfant (cacheComponents: true).
+flow:            NewIngredientPage → <Suspense> → NewIngredientContent
+                 (await connection() → header → IngredientForm mode create).
 ecosystem:       Ingredient = [ ...voir lib/validations/ingredient.ts... ]
 relatedFiles:    ["@/components/ingredient/IngredientForm.tsx"]
-imports:         ["@/components/ingredient/IngredientForm"]
+imports:         ["react", "next/server", "@/components/ingredient/IngredientForm"]
 exports:         ["default NewIngredientPage"]
 useBy:           []
 
@@ -20,15 +23,35 @@ pathChecked:     ✘false
 metaDataChecked: ✘false
 scriptChecked:   ✘false
 */
+import { Suspense } from "react";
+import { connection } from "next/server";
 import { IngredientForm } from "@/components/ingredient/IngredientForm";
 
-export default function NewIngredientPage() {
+async function NewIngredientContent() {
+  await connection();
+
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-8">
+    <>
       <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
         Nouvel ingrédient
       </h1>
       <IngredientForm mode="create" />
+    </>
+  );
+}
+
+export default function NewIngredientPage() {
+  return (
+    <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-8">
+      <Suspense
+        fallback={
+          <div className="text-sm text-muted-foreground">
+            Chargement du formulaire…
+          </div>
+        }
+      >
+        <NewIngredientContent />
+      </Suspense>
     </main>
   );
 }

@@ -29,7 +29,7 @@ scriptChecked:   ✘false
 import "server-only";
 import { revalidatePath } from "next/cache";
 import { updateIngredientSchema } from "@/lib/validations/ingredient";
-import { prisma } from "@/lib/prisma";
+import { prisma } from "@/lib/db";
 
 export type UpdateIngredientResult =
   | { ok: true }
@@ -40,7 +40,10 @@ export async function updateIngredient(
 ): Promise<UpdateIngredientResult> {
   const parsed = updateIngredientSchema.safeParse(raw);
   if (!parsed.success) {
-    return { ok: false, error: parsed.error.issues[0]?.message ?? "Entrée invalide" };
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Entrée invalide",
+    };
   }
 
   const { id, saveIngredients } = parsed.data;

@@ -31,7 +31,7 @@ scriptChecked:   ✘false
 import "server-only";
 import { revalidatePath } from "next/cache";
 import { createIngredientSchema } from "@/lib/validations/ingredient";
-import { prisma } from "@/lib/prisma";
+import { prisma } from "@/lib/db";
 import { getSession } from "@/lib/auth/session";
 
 export type CreateIngredientResult =
@@ -43,7 +43,10 @@ export async function createIngredient(
 ): Promise<CreateIngredientResult> {
   const parsed = createIngredientSchema.safeParse(raw);
   if (!parsed.success) {
-    return { ok: false, error: parsed.error.issues[0]?.message ?? "Entrée invalide" };
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Entrée invalide",
+    };
   }
 
   const session = await getSession();

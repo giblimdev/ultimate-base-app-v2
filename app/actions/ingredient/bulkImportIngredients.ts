@@ -30,7 +30,7 @@ scriptChecked:   ✘false
 import "server-only";
 import { revalidatePath } from "next/cache";
 import { bulkImportIngredientsSchema } from "@/lib/validations/ingredient";
-import { prisma } from "@/lib/prisma";
+import { prisma } from "@/lib/db";
 import { getSession } from "@/lib/auth/session";
 
 export type BulkImportIngredientsResult =
@@ -42,7 +42,10 @@ export async function bulkImportIngredients(
 ): Promise<BulkImportIngredientsResult> {
   const parsed = bulkImportIngredientsSchema.safeParse(raw);
   if (!parsed.success) {
-    return { ok: false, error: parsed.error.issues[0]?.message ?? "JSON invalide" };
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "JSON invalide",
+    };
   }
 
   const session = await getSession();
