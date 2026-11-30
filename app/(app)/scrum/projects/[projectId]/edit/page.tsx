@@ -148,3 +148,31 @@ export default function EditProjectPage({
     </Suspense>
   );
 }
+
+/*
+
+## Error Type
+Runtime Error
+
+## Error Message
+Event handlers cannot be passed to Client Component props.
+  <... initial={{...}} onSubmit={function handleSubmit} submitLabel=...>
+                                ^^^^^^^^^^^^^^^^^^^^^^^
+If you need interactivity, consider converting part of this to a Client Component.
+
+
+    at EditProjectPage (app\(app)\scrum\projects\[projectId]\edit\page.tsx:147:7)
+
+## Code Frame
+  145 |       }
+  146 |     >
+> 147 |       <EditProjectContent params={params} />
+      |       ^
+  148 |     </Suspense>
+  149 |   );
+  150 | }
+
+Next.js version: 16.4.5 (Turbopack)
+
+
+*/

@@ -119,14 +119,26 @@
     "accent": "text-orange-600 dark:text-orange-400",
     "items": [
       {
-        "label": "Onboarding",
-        "href": "/business",
-        "icon": "Briefcase",
-        "status": "ready"
-      },
+      "label": "Workspaces",
+      "href": "/business/workspace",
+      "icon": "Building2",
+      "status": "ready"
+    },
+    {
+      "label": "Nouveau workspace",
+      "href": "/business/workspace/new",
+      "icon": "Building2",
+      "status": "ready"
+    },
+    {
+      "label": "Administration",
+      "href": "/business/admin",
+      "icon": "Building2",
+      "status": "planned"
+    },
       {
         "label": "Recettes",
-        "href": "/business/reciep",
+        "href": "/business/reciepe",
         "icon": "Briefcase",
         "status": "ready"
       },
@@ -136,12 +148,7 @@
         "icon": "Briefcase",
         "status": "ready"
       },
-      {
-        "label": "Administration",
-        "href": "/business/admin",
-        "icon": "Building2",
-        "status": "planned"
-      },
+      
       {
         "label": "Configuration",
         "href": "/business/config",

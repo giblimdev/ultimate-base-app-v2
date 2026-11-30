@@ -1,32 +1,31 @@
 /*
 path :           app/(app)/business/reciepe/ingredients/page.tsx
-tag :            ["ingredient", "page", "list", "crud", "reciepe"]
+tag :            ["ingredient", "page", "list", "crud", "reciepe", "import", "export"]
 projectId:       <UltimateBaseApp>
 type:            page
 generic:         false
 
-role:            Liste des ingrédients actifs (deletedAt = null). Affiche
-                 chaque Ingredient (JsonB saveIngredients) en carte, avec
-                 actions : éditer, soft delete. Bouton "Nouveau" et
-                 "Corbeille". Bloc JSON exportable.
-                 Rendu dynamique via await connection() dans un composant
-                 enfant enveloppé de <Suspense> (cacheComponents: true).
+role:            Liste des ingrédients actifs + panneau import/export JSON.
+                 Rendu dynamique via <Suspense> (cacheComponents: true).
 flow:            IngredientsPage → <Suspense> → IngredientsList
                  (await connection() → prisma.ingredient.findMany →
-                 IngredientCard[] → DeleteIngredientButton → export JSON).
+                 IngredientCard[] → DeleteIngredientButton +
+                 IngredientImportExport).
 ecosystem:       Ingredient = [ ...voir lib/validations/ingredient.ts... ]
 relatedFiles:    ["@/lib/db", "@/components/ingredient/IngredientCard.tsx",
                   "@/components/ingredient/DeleteIngredientButton.tsx",
+                  "@/components/ingredient/IngredientImportExport.tsx",
                   "@/lib/ingredient/serialize-ingredients.ts"]
 imports:         ["react", "next/server", "next/link", "@/lib/db",
                   "@/components/ui/button", "@/components/ui/card",
                   "@/components/ingredient/IngredientCard",
                   "@/components/ingredient/DeleteIngredientButton",
+                  "@/components/ingredient/IngredientImportExport",
                   "@/lib/ingredient/serialize-ingredients"]
 exports:         ["default IngredientsPage"]
 useBy:           []
 
-userStories:     ["*en tant que je veux lister les ingrédients"]
+userStories:     ["*en tant que je veux lister et importer/exporter les ingrédients"]
 status:          wip
 pathChecked:     ✘false
 metaDataChecked: ✘false
@@ -40,6 +39,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { prisma } from "@/lib/db";
 import { IngredientCard } from "@/components/ingredient/IngredientCard";
 import { DeleteIngredientButton } from "@/components/ingredient/DeleteIngredientButton";
+import { IngredientImportExport } from "@/components/ingredient/IngredientImportExport";
 import { serializeIngredientsToImportJson } from "@/lib/ingredient/serialize-ingredients";
 
 async function IngredientsList() {
@@ -87,7 +87,7 @@ async function IngredientsList() {
             <CardTitle className="text-base">Aucun ingrédient</CardTitle>
           </CardHeader>
           <CardContent className="text-sm text-muted-foreground">
-            Créez votre premier ingrédient pour commencer.
+            Créez votre premier ingrédient ou importez un JSON ci-dessous.
           </CardContent>
         </Card>
       ) : (
@@ -103,16 +103,7 @@ async function IngredientsList() {
         </div>
       )}
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Export JSON</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <pre className="overflow-x-auto rounded-lg border border-border/60 bg-muted/50 p-3 font-mono text-xs">
-            <code>{jsonExport}</code>
-          </pre>
-        </CardContent>
-      </Card>
+      <IngredientImportExport exportJson={jsonExport} />
     </>
   );
 }

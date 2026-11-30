@@ -1,31 +1,30 @@
 /*
 path :           app/(app)/business/reciepe/page.tsx
-tag :            ["recipe", "page", "list", "crud", "reciepe"]
+tag :            ["recipe", "page", "list", "crud", "reciepe", "import", "export"]
 projectId:       <UltimateBaseApp>
 type:            page
 generic:         false
 
-role:            Liste des recettes actives (deletedAt = null). Affiche
-                 RecipeCard par recette, actions éditer/supprimer. Liens
-                 Nouveau et Corbeille. Bloc export JSON.
-                 Rendu dynamique via await connection() dans un composant
-                 enfant enveloppé de <Suspense> (cacheComponents: true).
+role:            Liste des recettes actives + panneau import/export JSON.
+                 Rendu dynamique via <Suspense> (cacheComponents: true).
 flow:            RecipesPage → <Suspense> → RecipesList
                  (await connection() → prisma.saveReciepes.findMany →
-                 RecipeCard[] → DeleteRecipeButton → export JSON).
+                 RecipeCard[] → DeleteRecipeButton + RecipeImportExport).
 ecosystem:       Recipe = [ ...voir lib/validations/recipe.ts... ]
 relatedFiles:    ["@/lib/db", "@/components/recipe/RecipeCard.tsx",
                   "@/components/recipe/DeleteRecipeButton.tsx",
+                  "@/components/recipe/RecipeImportExport.tsx",
                   "@/lib/recipe/serialize-recipes.ts"]
 imports:         ["react", "next/server", "next/link", "@/lib/db",
                   "@/components/ui/button", "@/components/ui/card",
                   "@/components/recipe/RecipeCard",
                   "@/components/recipe/DeleteRecipeButton",
+                  "@/components/recipe/RecipeImportExport",
                   "@/lib/recipe/serialize-recipes"]
 exports:         ["default RecipesPage"]
 useBy:           []
 
-userStories:     ["*en tant que je veux lister les recettes"]
+userStories:     ["*en tant que je veux lister et importer/exporter les recettes"]
 status:          wip
 pathChecked:     ✘false
 metaDataChecked: ✘false
@@ -39,6 +38,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { prisma } from "@/lib/db";
 import { RecipeCard } from "@/components/recipe/RecipeCard";
 import { DeleteRecipeButton } from "@/components/recipe/DeleteRecipeButton";
+import { RecipeImportExport } from "@/components/recipe/RecipeImportExport";
 import { serializeRecipesToImportJson } from "@/lib/recipe/serialize-recipes";
 
 async function RecipesList() {
@@ -85,7 +85,7 @@ async function RecipesList() {
             <CardTitle className="text-base">Aucune recette</CardTitle>
           </CardHeader>
           <CardContent className="text-sm text-muted-foreground">
-            Créez votre première recette pour commencer.
+            Créez votre première recette ou importez un JSON ci-dessous.
           </CardContent>
         </Card>
       ) : (
@@ -101,16 +101,7 @@ async function RecipesList() {
         </div>
       )}
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Export JSON</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <pre className="overflow-x-auto rounded-lg border border-border/60 bg-muted/50 p-3 font-mono text-xs">
-            <code>{jsonExport}</code>
-          </pre>
-        </CardContent>
-      </Card>
+      <RecipeImportExport exportJson={jsonExport} />
     </>
   );
 }
