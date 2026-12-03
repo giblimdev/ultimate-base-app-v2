@@ -5,23 +5,42 @@ projectId:       <UltimateBaseApp>
 type:            page
 generic:         false
 
-role:            Page d'édition d'un Ingredient. Charge l'ingrédient et rend
-                 IngredientForm en mode "edit". 404 si introuvable.
-                 Rendu dynamique via <Suspense> : params et Prisma sont lus
-                 dans un composant enfant (cacheComponents: true).
+role:            Page d'édition d'une ligne RecipeIngredient. Charge la ligne
+                 et rend IngredientForm mode edit. 404 si introuvable. recipeId
+                 est lu depuis la ligne (pas besoin de query).
+
 flow:            EditIngredientPage → <Suspense> → EditIngredientContent
-                 (await params → await connection() → findUnique →
-                 notFound() → IngredientForm mode edit).
-ecosystem:       Ingredient = [ ...voir lib/validations/ingredient.ts... ]
-relatedFiles:    ["@/lib/db", "@/components/ingredient/IngredientForm.tsx",
+                 (await params → connection() → findUnique → notFound() →
+                 build IngredientLineInput → IngredientForm mode edit).
+
+ecosystem:       Ingredient = [
+                   "@/app/(app)/business/reciepe/ingredients/[id]/edit/page.tsx",
+                   "@/app/(app)/business/reciepe/ingredients/actions.ts",
+                   "@/app/(app)/business/reciepe/ingredients/new/page.tsx",
+                   "@/app/(app)/business/reciepe/ingredients/page.tsx",
+                   "@/app/(app)/business/reciepe/ingredients/trash/page.tsx",
+                   "@/components/ingredient/DeleteIngredientButton.tsx",
+                   "@/components/ingredient/HardDeleteIngredientButton.tsx",
+                   "@/components/ingredient/IngredientCard.tsx",
+                   "@/components/ingredient/IngredientForm.tsx",
+                   "@/components/ingredient/IngredientImportExport.tsx",
+                   "@/components/ingredient/RestoreIngredientButton.tsx",
+                   "@/lib/ingredient/serialize-ingredients.ts",
+                   "@/lib/validations/ingredient.ts",
+                 ]
+relatedFiles:    ["@/lib/db",
+                  "@/components/ingredient/IngredientForm",
                   "@/lib/validations/ingredient"]
-imports:         ["react", "next/server", "next/navigation", "@/lib/db",
+imports:         ["react",
+                  "next/server",
+                  "next/navigation",
+                  "@/lib/db",
                   "@/components/ingredient/IngredientForm",
                   "@/lib/validations/ingredient"]
 exports:         ["default EditIngredientPage"]
 useBy:           []
 
-userStories:     ["*en tant que je veux éditer un ingrédient"]
+userStories:     ["*en tant que je veux éditer un ingrédient d'une recette"]
 status:          wip
 pathChecked:     ✘false
 metaDataChecked: ✘false
@@ -40,22 +59,32 @@ async function EditIngredientContent({ params }: PageProps) {
   const { id } = await params;
   await connection();
 
-  const ingredient = await prisma.ingredient.findUnique({
+  const ingredient = await prisma.recipeIngredient.findUnique({
     where: { id },
-    select: { id: true, saveIngredients: true, deletedAt: true },
   });
-  if (!ingredient || ingredient.deletedAt) notFound();
+  if (!ingredient) notFound();
 
-  const lines = Array.isArray(ingredient.saveIngredients)
-    ? (ingredient.saveIngredients as IngredientLineInput[])
-    : [];
+  const line: IngredientLineInput = {
+    ingredientCategory:
+      ingredient.ingredientCategory as IngredientLineInput["ingredientCategory"],
+    name: ingredient.name,
+    description: ingredient.description,
+    quantity: ingredient.quantity,
+    unit: ingredient.unit,
+    position: ingredient.position,
+    allergen: ingredient.allergen as IngredientLineInput["allergen"],
+  };
 
   return (
     <>
       <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
         Éditer l&apos;ingrédient
       </h1>
-      <IngredientForm mode="edit" initial={{ id: ingredient.id, lines }} />
+      <IngredientForm
+        mode="edit"
+        recipeId={ingredient.recipeId}
+        initial={{ id: ingredient.id, line }}
+      />
     </>
   );
 }

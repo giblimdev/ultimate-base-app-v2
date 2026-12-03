@@ -1,23 +1,50 @@
 /*
 path :           app/actions/recipe/bulkImportRecipes.ts
-tag :            ["recipe", "action", "import", "bulk", "crud"]
+tag :            ["recipe", "action", "bulk-import", "server-action"]
 projectId:       <UltimateBaseApp>
 type:            action
 generic:         false
 
-role:            Import en masse de recettes depuis un JSON compatible
-                 avec RECIPE_IMPORT_TEMPLATE / serializeRecipesToImportJson.
-flow:            "use server" → bulkImportRecipesSchema → getSession →
-                 prisma.$transaction(map create) → revalidatePath → { count }.
-ecosystem:       Recipe = [ ...voir lib/validations/recipe.ts... ]
-relatedFiles:    ["@/lib/validations/recipe", "@/lib/db",
-                  "@/lib/auth/session", "@/lib/json-templates/recipe"]
-imports:         ["server-only", "@/lib/validations/recipe", "@/lib/db",
-                  "@/lib/auth/session", "next/cache"]
-exports:         ["bulkImportRecipes"]
-useBy:           ["@/app/(app)/business/reciepe/page.tsx"]
+role:            Server Action d'import bulk de recettes. Valide via
+                 bulkImportRecipesSchema (= importRecipesSchema) puis crée chaque
+                 recette avec nested ingredients/steps. Réponse : ids créés.
 
-userStories:     ["*en tant que je veux importer des recettes en masse"]
+flow:            bulkImportRecipesAction(input) → parse(bulkImportRecipesSchema)
+                 → boucle prisma.recipe.create → revalidatePath → return ids
+
+ecosystem:       Recipe = [
+                   "@/app/(app)/business/reciepe/[id]/edit/page.tsx",
+                   "@/app/(app)/business/reciepe/[id]/page.tsx",
+                   "@/app/(app)/business/reciepe/actions.ts",
+                   "@/app/(app)/business/reciepe/new/page.tsx",
+                   "@/app/(app)/business/reciepe/page.tsx",
+                   "@/app/(app)/business/reciepe/trash/page.tsx",
+                   "@/app/actions/recipe/bulkImportRecipes.ts",
+                   "@/app/actions/recipe/createRecipe.ts",
+                   "@/app/actions/recipe/hardDeleteRecipe.ts",
+                   "@/app/actions/recipe/reorderRecipes.ts",
+                   "@/app/actions/recipe/restoreRecipe.ts",
+                   "@/app/actions/recipe/softDeleteRecipe.ts",
+                   "@/app/actions/recipe/updateRecipe.ts",
+                   "@/components/recipe/DeleteRecipeButton.tsx",
+                   "@/components/recipe/HardDeleteRecipeButton.tsx",
+                   "@/components/recipe/RecipeCard.tsx",
+                   "@/components/recipe/RecipeForm.tsx",
+                   "@/components/recipe/RecipeImportExport.tsx",
+                   "@/components/recipe/RestoreRecipeButton.tsx",
+                   "@/lib/json-templates/recipe.ts",
+                   "@/lib/recipe/serialize-recipes.ts",
+                   "@/lib/validations/recipe.ts",
+                 ]
+relatedFiles:    ["@/lib/db",
+                  "@/lib/validations/recipe.ts"]
+imports:         ["next/cache",
+                  "@/lib/db",
+                  "@/lib/validations/recipe"]
+exports:         ["bulkImportRecipesAction"]
+useBy:           ["@/components/recipe/RecipeImportExport.tsx"]
+
+userStories:     ["*en tant qu'utilisateur je veux importer plusieurs recettes"]
 status:          wip
 pathChecked:     ✘false
 metaDataChecked: ✘false
@@ -25,44 +52,62 @@ scriptChecked:   ✘false
 */
 "use server";
 
-import "server-only";
 import { revalidatePath } from "next/cache";
-import { bulkImportRecipesSchema } from "@/lib/validations/recipe";
 import { prisma } from "@/lib/db";
-import { getSession } from "@/lib/auth/session";
+import {
+  bulkImportRecipesSchema,
+  type BulkImportRecipesInput,
+  type RecipeContentInput,
+} from "@/lib/validations/recipe";
 
-export type BulkImportRecipesResult =
-  | { ok: true; count: number }
-  | { ok: false; error: string };
+export async function bulkImportRecipesAction(input: BulkImportRecipesInput) {
+  const { recipes } = bulkImportRecipesSchema.parse(input);
 
-export async function bulkImportRecipes(
-  raw: unknown,
-): Promise<BulkImportRecipesResult> {
-  const parsed = bulkImportRecipesSchema.safeParse(raw);
-  if (!parsed.success) {
-    return {
-      ok: false,
-      error: parsed.error.issues[0]?.message ?? "JSON invalide",
-    };
+  const createdIds: string[] = [];
+
+  for (const recipe of recipes) {
+    const content: RecipeContentInput = recipe;
+    const row = await prisma.recipe.create({
+      data: {
+        workspaceId: recipe.workspaceId ?? null,
+        teamId: recipe.teamId ?? null,
+        displayOrder: content.displayOrder,
+        category: content.category,
+        cuisine: content.cuisine,
+        difficulty: content.difficulty,
+        language: content.language,
+        title: content.title,
+        slug: content.slug,
+        description: content.description ?? null,
+        status: content.status,
+        prepMinutes: content.prepMinutes ?? null,
+        cookMinutes: content.cookMinutes ?? null,
+        servings: content.servings ?? null,
+        allergen: content.allergen,
+        ingredients: {
+          create: content.ingredients.map((ing) => ({
+            ingredientCategory: ing.ingredientCategory,
+            name: ing.name,
+            description: ing.description ?? null,
+            quantity: ing.quantity ?? null,
+            unit: ing.unit ?? null,
+            position: ing.position,
+            allergen: ing.allergen,
+          })),
+        },
+        steps: {
+          create: content.steps.map((step) => ({
+            position: step.position,
+            instruction: step.instruction,
+            durationMin: step.durationMin ?? null,
+          })),
+        },
+      },
+      select: { id: true },
+    });
+    createdIds.push(row.id);
   }
 
-  const session = await getSession();
-  const authorId = session?.user?.id ?? null;
-
-  try {
-    await prisma.$transaction(
-      parsed.data.items.map((content) =>
-        prisma.saveReciepes.create({
-          data: { saveReciepes: content, authorId },
-        }),
-      ),
-    );
-    revalidatePath("/business/reciepe");
-    return { ok: true, count: parsed.data.items.length };
-  } catch (error) {
-    return {
-      ok: false,
-      error: error instanceof Error ? error.message : "Import impossible",
-    };
-  }
+  revalidatePath("/business/reciepe");
+  return { ok: true as const, ids: createdIds };
 }

@@ -1,22 +1,45 @@
 /*
 path :           components/ingredient/DeleteIngredientButton.tsx
-tag :            ["ingredient", "component", "delete", "soft-delete", "ui"]
+tag :            ["ingredient", "component", "delete", "hard-delete"]
 projectId:       <UltimateBaseApp>
 type:            component
 generic:         false
 
-role:            Bouton client de soft delete d'un Ingredient.
-                 "use client" requis : appelle une Server Action.
-flow:            onClick → softDeleteIngredient({ id }) → toast.
-ecosystem:       Ingredient = [ ...voir lib/validations/ingredient.ts... ]
-relatedFiles:    ["@/app/actions/ingredient/softDeleteIngredient.ts",
+role:            Bouton de suppression d'une ligne RecipeIngredient. Comme
+                 RecipeIngredient n'a pas de deletedAt, on effectue une
+                 suppression définitive après confirmation. Nom conservé pour
+                 compatibilité avec les imports existants.
+
+flow:            DeleteIngredientButton → onClick → confirm →
+                 hardDeleteIngredient(id, recipeId) → toast → router.refresh.
+
+ecosystem:       Ingredient = [
+                   "@/app/(app)/business/reciepe/ingredients/[id]/edit/page.tsx",
+                   "@/app/(app)/business/reciepe/ingredients/actions.ts",
+                   "@/app/(app)/business/reciepe/ingredients/new/page.tsx",
+                   "@/app/(app)/business/reciepe/ingredients/page.tsx",
+                   "@/app/(app)/business/reciepe/ingredients/trash/page.tsx",
+                   "@/components/ingredient/DeleteIngredientButton.tsx",
+                   "@/components/ingredient/HardDeleteIngredientButton.tsx",
+                   "@/components/ingredient/IngredientCard.tsx",
+                   "@/components/ingredient/IngredientForm.tsx",
+                   "@/components/ingredient/IngredientImportExport.tsx",
+                   "@/components/ingredient/RestoreIngredientButton.tsx",
+                   "@/lib/ingredient/serialize-ingredients.ts",
+                   "@/lib/validations/ingredient.ts",
+                 ]
+relatedFiles:    ["@/app/(app)/business/reciepe/ingredients/actions",
                   "@/components/ui/button"]
-imports:         ["react", "@/components/ui/button",
-                  "@/app/actions/ingredient/softDeleteIngredient", "sonner"]
+imports:         ["react",
+                  "next/navigation",
+                  "sonner",
+                  "lucide-react",
+                  "@/app/(app)/business/reciepe/ingredients/actions",
+                  "@/components/ui/button"]
 exports:         ["DeleteIngredientButton", "DeleteIngredientButtonProps"]
 useBy:           ["@/app/(app)/business/reciepe/ingredients/page.tsx"]
 
-userStories:     ["*en tant que je veux mettre un ingrédient à la corbeille"]
+userStories:     ["*en tant qu'utilisateur je veux supprimer un ingrédient d'une recette"]
 status:          wip
 pathChecked:     ✘false
 metaDataChecked: ✘false
@@ -25,34 +48,48 @@ scriptChecked:   ✘false
 "use client";
 
 import * as React from "react";
-import { Button } from "@/components/ui/button";
-import { softDeleteIngredient } from "@/app/actions/ingredient/softDeleteIngredient";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { Trash2 } from "lucide-react";
+import { hardDeleteIngredient } from "@/app/(app)/business/reciepe/ingredients/actions";
+import { Button } from "@/components/ui/button";
 
 export type DeleteIngredientButtonProps = {
   id: string;
+  recipeId: string;
 };
 
-export function DeleteIngredientButton({ id }: DeleteIngredientButtonProps) {
-  const [pending, startTransition] = React.useTransition();
+export function DeleteIngredientButton({
+  id,
+  recipeId,
+}: DeleteIngredientButtonProps) {
+  const router = useRouter();
+  const [pending, setPending] = React.useState(false);
 
-  const handleClick = () => {
-    startTransition(async () => {
-      const result = await softDeleteIngredient({ id });
-      if (result.ok) toast.success("Ingrédient mis à la corbeille");
-      else toast.error(result.error);
-    });
+  const onClick = async () => {
+    if (!window.confirm("Supprimer cet ingrédient ?")) return;
+    setPending(true);
+    try {
+      await hardDeleteIngredient(id, recipeId);
+      toast.success("Ingrédient supprimé");
+      router.refresh();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Erreur");
+    } finally {
+      setPending(false);
+    }
   };
 
   return (
     <Button
       type="button"
-      variant="destructive"
       size="sm"
+      variant="ghost"
       disabled={pending}
-      onClick={handleClick}
+      onClick={onClick}
+      aria-label="Supprimer l'ingrédient"
     >
-      {pending ? "…" : "Supprimer"}
+      <Trash2 className="h-4 w-4" />
     </Button>
   );
 }

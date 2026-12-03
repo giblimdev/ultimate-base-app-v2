@@ -5,25 +5,59 @@ projectId:       <UltimateBaseApp>
 type:            component
 generic:         false
 
-role:            Formulaire client de création / édition d'une recette.
-                 Gère les champs texte, les étapes et les lignes d'ingrédients.
-                 "use client" requis : état local + Server Action.
-flow:            RecipeForm({ mode, initial }) → onSubmit →
-                 createRecipe | updateRecipe → toast.
-ecosystem:       Recipe = [ ...voir lib/validations/recipe.ts... ]
-relatedFiles:    ["@/app/actions/recipe/createRecipe.ts",
-                  "@/app/actions/recipe/updateRecipe.ts",
-                  "@/lib/validations/recipe"]
-imports:         ["react", "@/components/ui/button", "@/components/ui/input",
-                  "@/components/ui/textarea",
+role:            Formulaire recette (create/edit) contrôlé par react-hook-form +
+                 Zod. Gère les champs principaux, les ingrédients dynamiques
+                 (useFieldArray) et les étapes dynamiques. En mode edit, pré-remplit
+                 avec initial (id + content). Submit appelle createRecipe ou
+                 updateRecipe puis redirige vers la liste.
+
+flow:            RecipeForm → useForm<RecipeContentInput>(zodResolver) →
+                 sections (Infos, Ingrédients, Étapes, Allergènes) → onSubmit →
+                 action → toast → router.push/refresh
+
+ecosystem:       Recipe = [
+                   "@/app/(app)/business/reciepe/[id]/edit/page.tsx",
+                   "@/app/(app)/business/reciepe/[id]/page.tsx",
+                   "@/app/(app)/business/reciepe/actions.ts",
+                   "@/app/(app)/business/reciepe/new/page.tsx",
+                   "@/app/(app)/business/reciepe/page.tsx",
+                   "@/app/(app)/business/reciepe/trash/page.tsx",
+                   "@/app/actions/recipe/bulkImportRecipes.ts",
+                   "@/app/actions/recipe/createRecipe.ts",
+                   "@/app/actions/recipe/hardDeleteRecipe.ts",
+                   "@/app/actions/recipe/reorderRecipes.ts",
+                   "@/app/actions/recipe/restoreRecipe.ts",
+                   "@/app/actions/recipe/softDeleteRecipe.ts",
+                   "@/app/actions/recipe/updateRecipe.ts",
+                   "@/components/recipe/DeleteRecipeButton.tsx",
+                   "@/components/recipe/HardDeleteRecipeButton.tsx",
+                   "@/components/recipe/RecipeCard.tsx",
+                   "@/components/recipe/RecipeForm.tsx",
+                   "@/components/recipe/RecipeImportExport.tsx",
+                   "@/components/recipe/RestoreRecipeButton.tsx",
+                   "@/lib/json-templates/recipe.ts",
+                   "@/lib/recipe/serialize-recipes.ts",
+                   "@/lib/validations/recipe.ts",
+                 ]
+relatedFiles:    ["@/app/(app)/business/reciepe/actions",
                   "@/lib/validations/recipe",
-                  "@/app/actions/recipe/createRecipe",
-                  "@/app/actions/recipe/updateRecipe", "sonner"]
+                  "@/components/ui/button",
+                  "@/components/ui/card"]
+imports:         ["react",
+                  "react-hook-form",
+                  "@hookform/resolvers/zod",
+                  "next/navigation",
+                  "sonner",
+                  "lucide-react",
+                  "@/app/(app)/business/reciepe/actions",
+                  "@/lib/validations/recipe",
+                  "@/components/ui/button",
+                  "@/components/ui/card"]
 exports:         ["RecipeForm", "RecipeFormProps"]
 useBy:           ["@/app/(app)/business/reciepe/new/page.tsx",
                   "@/app/(app)/business/reciepe/[id]/edit/page.tsx"]
 
-userStories:     ["*en tant que je veux créer ou éditer une recette"]
+userStories:     ["*en tant qu'utilisateur je veux créer/éditer une recette"]
 status:          wip
 pathChecked:     ✘false
 metaDataChecked: ✘false
@@ -32,250 +66,379 @@ scriptChecked:   ✘false
 "use client";
 
 import * as React from "react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import type {
-  RecipeContentInput,
-  IngredientLineLike,
-} from "@/lib/validations/recipe";
-import { createRecipe } from "@/app/actions/recipe/createRecipe";
-import { updateRecipe } from "@/app/actions/recipe/updateRecipe";
+import { useForm, useFieldArray, type SubmitHandler } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { Plus, Trash2 } from "lucide-react";
+import {
+  createRecipe,
+  updateRecipe,
+} from "@/app/(app)/business/reciepe/actions";
+import {
+  recipeContentSchema,
+  allergenEnum,
+  ingredientCategoryEnum,
+  recipeDifficultyEnum,
+  recipeStatusEnum,
+  type RecipeContentInput,
+} from "@/lib/validations/recipe";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
-export type RecipeFormProps =
-  | { mode: "create"; initial?: undefined }
-  | { mode: "edit"; initial: { id: string; content: RecipeContentInput } };
+export type RecipeFormProps = {
+  mode: "create" | "edit";
+  initial?: { id: string; content: RecipeContentInput };
+};
 
-const EMPTY_INGREDIENT = {
+const emptyIngredient: RecipeContentInput["ingredients"][number] = {
+  ingredientCategory: "OTHER",
   name: "",
-  category: "OTHER" as const,
-  quantity: 0,
-  unit: "G" as const,
-  note: null,
-};
-
-const EMPTY_CONTENT: RecipeContentInput = {
-  title: "",
   description: null,
-  steps: [],
-  prepTimeMinutes: 0,
-  cookTimeMinutes: 0,
-  servings: 1,
-  ingredients: [],
+  quantity: null,
+  unit: null,
+  position: 0,
+  allergen: [],
 };
 
-export function RecipeForm(props: RecipeFormProps) {
-  const initial = props.mode === "edit" ? props.initial.content : EMPTY_CONTENT;
-  const [title, setTitle] = React.useState(initial.title);
-  const [description, setDescription] = React.useState(initial.description ?? "");
-  const [prepTime, setPrepTime] = React.useState(initial.prepTimeMinutes);
-  const [cookTime, setCookTime] = React.useState(initial.cookTimeMinutes);
-  const [servings, setServings] = React.useState(initial.servings);
-  const [steps, setSteps] = React.useState<string[]>(initial.steps);
-  const [ingredients, setIngredients] = React.useState<IngredientLineLike[]>(
-    initial.ingredients,
-  );
-  const [pending, startTransition] = React.useTransition();
+const emptyStep: RecipeContentInput["steps"][number] = {
+  position: 1,
+  instruction: "",
+  durationMin: null,
+};
 
-  const addStep = () => setSteps((prev) => [...prev, ""]);
-  const updateStep = (i: number, v: string) =>
-    setSteps((prev) => prev.map((s, idx) => (idx === i ? v : s)));
-  const removeStep = (i: number) =>
-    setSteps((prev) => prev.filter((_, idx) => idx !== i));
+const defaultValues: RecipeContentInput = {
+  title: "",
+  slug: "",
+  description: null,
+  category: "plat",
+  cuisine: "française",
+  difficulty: "EASY",
+  language: "fr",
+  status: "DRAFT",
+  prepMinutes: null,
+  cookMinutes: null,
+  servings: null,
+  displayOrder: 0,
+  allergen: [],
+  ingredients: [emptyIngredient],
+  steps: [emptyStep],
+};
 
-  const addIngredient = () =>
-    setIngredients((prev) => [...prev, { ...EMPTY_INGREDIENT }]);
-  const updateIngredient = (
-    i: number,
-    patch: Partial<IngredientLineLike>,
-  ) =>
-    setIngredients((prev) =>
-      prev.map((ing, idx) => (idx === i ? { ...ing, ...patch } : ing)),
-    );
-  const removeIngredient = (i: number) =>
-    setIngredients((prev) => prev.filter((_, idx) => idx !== i));
+export function RecipeForm({ mode, initial }: RecipeFormProps) {
+  const router = useRouter();
+  const [pending, setPending] = React.useState(false);
 
-  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    startTransition(async () => {
-      const content: RecipeContentInput = {
-        title: title.trim(),
-        description: description.trim() ? description.trim() : null,
-        steps: steps.map((s) => s.trim()).filter(Boolean),
-        prepTimeMinutes: Number(prepTime) || 0,
-        cookTimeMinutes: Number(cookTime) || 0,
-        servings: Number(servings) || 1,
-        ingredients,
+  const form = useForm<RecipeContentInput>({
+    resolver: zodResolver(recipeContentSchema),
+    defaultValues: initial?.content ?? defaultValues,
+  });
+
+  const { register, control, handleSubmit, formState } = form;
+  const { errors } = formState;
+
+  const ingredients = useFieldArray({ control, name: "ingredients" });
+  const steps = useFieldArray({ control, name: "steps" });
+
+  const onSubmit: SubmitHandler<RecipeContentInput> = async (values) => {
+    setPending(true);
+    try {
+      const normalized: RecipeContentInput = {
+        ...values,
+        ingredients: values.ingredients.map((ing, i) => ({
+          ...ing,
+          position: i,
+        })),
+        steps: values.steps.map((s, i) => ({ ...s, position: i + 1 })),
       };
 
-      const payload = { saveReciepes: content };
-      const result =
-        props.mode === "create"
-          ? await createRecipe(payload)
-          : await updateRecipe({ id: props.initial.id, ...payload });
-
-      if (result.ok) toast.success("Recette enregistrée");
-      else toast.error(result.error);
-    });
+      if (mode === "create") {
+        await createRecipe({
+          ...normalized,
+          workspaceId: null,
+          teamId: null,
+        });
+        toast.success("Recette créée");
+      } else if (initial) {
+        await updateRecipe({
+          id: initial.id,
+          ...normalized,
+          workspaceId: null,
+          teamId: null,
+        });
+        toast.success("Recette mise à jour");
+      }
+      router.push("/business/reciepe");
+      router.refresh();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Erreur inconnue");
+    } finally {
+      setPending(false);
+    }
   };
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-6">
-      {/* Identité */}
-      <fieldset className="flex flex-col gap-3 rounded-lg border border-border/60 p-4">
-        <legend className="px-1 text-sm font-semibold">Identité</legend>
-        <Input
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          placeholder="Titre de la recette"
-          aria-label="Titre"
-          required
-        />
-        <Textarea
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          placeholder="Description (optionnel)"
-          aria-label="Description"
-          rows={3}
-        />
-      </fieldset>
-
-      {/* Méta */}
-      <fieldset className="grid grid-cols-1 gap-3 rounded-lg border border-border/60 p-4 sm:grid-cols-3">
-        <legend className="px-1 text-sm font-semibold">Métadonnées</legend>
-        <label className="flex flex-col gap-1 text-xs">
-          Préparation (min)
-          <Input
-            type="number"
-            min={0}
-            value={prepTime}
-            onChange={(e) => setPrepTime(Number(e.target.value))}
-          />
-        </label>
-        <label className="flex flex-col gap-1 text-xs">
-          Cuisson (min)
-          <Input
-            type="number"
-            min={0}
-            value={cookTime}
-            onChange={(e) => setCookTime(Number(e.target.value))}
-          />
-        </label>
-        <label className="flex flex-col gap-1 text-xs">
-          Portions
-          <Input
-            type="number"
-            min={1}
-            value={servings}
-            onChange={(e) => setServings(Number(e.target.value))}
-          />
-        </label>
-      </fieldset>
-
-      {/* Étapes */}
-      <fieldset className="flex flex-col gap-2 rounded-lg border border-border/60 p-4">
-        <legend className="px-1 text-sm font-semibold">Étapes</legend>
-        {steps.length === 0 ? (
-          <p className="text-xs text-muted-foreground">Aucune étape.</p>
-        ) : (
-          steps.map((step, i) => (
-            <div key={i} className="flex items-start gap-2">
-              <span className="mt-2 w-6 shrink-0 text-xs tabular-nums text-muted-foreground">
-                {i + 1}.
+    <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-6">
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Informations</CardTitle>
+        </CardHeader>
+        <CardContent className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <label className="flex flex-col gap-1 text-sm">
+            <span>Titre</span>
+            <input
+              {...register("title")}
+              className="rounded-md border border-border bg-background px-3 py-2"
+            />
+            {errors.title ? (
+              <span className="text-xs text-rose-500">
+                {errors.title.message}
               </span>
-              <Textarea
-                value={step}
-                onChange={(e) => updateStep(i, e.target.value)}
-                rows={2}
-                aria-label={`Étape ${i + 1}`}
-              />
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => removeStep(i)}
-              >
-                ✕
-              </Button>
-            </div>
-          ))
-        )}
-        <Button type="button" variant="outline" size="sm" onClick={addStep}>
-          Ajouter une étape
-        </Button>
-      </fieldset>
-
-      {/* Ingrédients */}
-      <fieldset className="flex flex-col gap-2 rounded-lg border border-border/60 p-4">
-        <legend className="px-1 text-sm font-semibold">Ingrédients</legend>
-        {ingredients.length === 0 ? (
-          <p className="text-xs text-muted-foreground">Aucun ingrédient.</p>
-        ) : (
-          ingredients.map((ing, i) => (
-            <div
-              key={i}
-              className="grid grid-cols-2 gap-2 rounded-md border border-border/40 p-2 sm:grid-cols-5"
+            ) : null}
+          </label>
+          <label className="flex flex-col gap-1 text-sm">
+            <span>Slug</span>
+            <input
+              {...register("slug")}
+              className="rounded-md border border-border bg-background px-3 py-2"
+            />
+            {errors.slug ? (
+              <span className="text-xs text-rose-500">
+                {errors.slug.message}
+              </span>
+            ) : null}
+          </label>
+          <label className="flex flex-col gap-1 text-sm md:col-span-2">
+            <span>Description</span>
+            <textarea
+              {...register("description")}
+              rows={3}
+              className="rounded-md border border-border bg-background px-3 py-2"
+            />
+          </label>
+          <label className="flex flex-col gap-1 text-sm">
+            <span>Catégorie</span>
+            <input
+              {...register("category")}
+              className="rounded-md border border-border bg-background px-3 py-2"
+            />
+          </label>
+          <label className="flex flex-col gap-1 text-sm">
+            <span>Cuisine</span>
+            <input
+              {...register("cuisine")}
+              className="rounded-md border border-border bg-background px-3 py-2"
+            />
+          </label>
+          <label className="flex flex-col gap-1 text-sm">
+            <span>Difficulté</span>
+            <select
+              {...register("difficulty")}
+              className="rounded-md border border-border bg-background px-3 py-2"
             >
-              <Input
-                value={ing.name}
-                onChange={(e) => updateIngredient(i, { name: e.target.value })}
+              {recipeDifficultyEnum.options.map((v) => (
+                <option key={v} value={v}>
+                  {v}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 text-sm">
+            <span>Statut</span>
+            <select
+              {...register("status")}
+              className="rounded-md border border-border bg-background px-3 py-2"
+            >
+              {recipeStatusEnum.options.map((v) => (
+                <option key={v} value={v}>
+                  {v}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 text-sm">
+            <span>Langue</span>
+            <input
+              {...register("language")}
+              className="rounded-md border border-border bg-background px-3 py-2"
+            />
+          </label>
+          <label className="flex flex-col gap-1 text-sm">
+            <span>Prépa (min)</span>
+            <input
+              type="number"
+              {...register("prepMinutes", { valueAsNumber: true })}
+              className="rounded-md border border-border bg-background px-3 py-2"
+            />
+          </label>
+          <label className="flex flex-col gap-1 text-sm">
+            <span>Cuisson (min)</span>
+            <input
+              type="number"
+              {...register("cookMinutes", { valueAsNumber: true })}
+              className="rounded-md border border-border bg-background px-3 py-2"
+            />
+          </label>
+          <label className="flex flex-col gap-1 text-sm">
+            <span>Portions</span>
+            <input
+              type="number"
+              {...register("servings", { valueAsNumber: true })}
+              className="rounded-md border border-border bg-background px-3 py-2"
+            />
+          </label>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between">
+          <CardTitle className="text-base">Ingrédients</CardTitle>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() =>
+              ingredients.append({
+                ...emptyIngredient,
+                position: ingredients.fields.length,
+              })
+            }
+          >
+            <Plus className="mr-1 h-4 w-4" /> Ajouter
+          </Button>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-3">
+          {ingredients.fields.map((field, index) => (
+            <div
+              key={field.id}
+              className="grid grid-cols-1 gap-2 rounded-md border border-border/60 p-3 md:grid-cols-6"
+            >
+              <input
+                {...register(`ingredients.${index}.name`)}
                 placeholder="Nom"
-                aria-label={`Nom ingrédient ${i + 1}`}
+                className="rounded-md border border-border bg-background px-2 py-1 text-sm md:col-span-2"
               />
-              <Input
+              <select
+                {...register(`ingredients.${index}.ingredientCategory`)}
+                className="rounded-md border border-border bg-background px-2 py-1 text-sm"
+              >
+                {ingredientCategoryEnum.options.map((v) => (
+                  <option key={v} value={v}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+              <input
                 type="number"
-                value={ing.quantity}
-                onChange={(e) =>
-                  updateIngredient(i, { quantity: Number(e.target.value) })
-                }
+                step="any"
+                {...register(`ingredients.${index}.quantity`, {
+                  valueAsNumber: true,
+                })}
                 placeholder="Qté"
-                aria-label={`Quantité ingrédient ${i + 1}`}
+                className="rounded-md border border-border bg-background px-2 py-1 text-sm"
               />
-              <Input
-                value={ing.unit}
-                onChange={(e) =>
-                  updateIngredient(i, {
-                    unit: e.target.value as IngredientLineLike["unit"],
-                  })
-                }
+              <input
+                {...register(`ingredients.${index}.unit`)}
                 placeholder="Unité"
-                aria-label={`Unité ingrédient ${i + 1}`}
-              />
-              <Input
-                value={ing.category}
-                onChange={(e) =>
-                  updateIngredient(i, {
-                    category: e.target.value as IngredientLineLike["category"],
-                  })
-                }
-                placeholder="Catégorie"
-                aria-label={`Catégorie ingrédient ${i + 1}`}
+                className="rounded-md border border-border bg-background px-2 py-1 text-sm"
               />
               <Button
                 type="button"
-                variant="ghost"
                 size="sm"
-                onClick={() => removeIngredient(i)}
+                variant="ghost"
+                onClick={() => ingredients.remove(index)}
+                aria-label="Supprimer l'ingrédient"
               >
-                ✕
+                <Trash2 className="h-4 w-4" />
               </Button>
             </div>
-          ))
-        )}
+          ))}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between">
+          <CardTitle className="text-base">Étapes</CardTitle>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() =>
+              steps.append({
+                ...emptyStep,
+                position: steps.fields.length + 1,
+              })
+            }
+          >
+            <Plus className="mr-1 h-4 w-4" /> Ajouter
+          </Button>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-3">
+          {steps.fields.map((field, index) => (
+            <div
+              key={field.id}
+              className="flex flex-col gap-2 rounded-md border border-border/60 p-3"
+            >
+              <textarea
+                {...register(`steps.${index}.instruction`)}
+                rows={2}
+                placeholder={`Étape ${index + 1}`}
+                className="rounded-md border border-border bg-background px-2 py-1 text-sm"
+              />
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  {...register(`steps.${index}.durationMin`, {
+                    valueAsNumber: true,
+                  })}
+                  placeholder="Durée (min)"
+                  className="w-32 rounded-md border border-border bg-background px-2 py-1 text-sm"
+                />
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => steps.remove(index)}
+                  aria-label="Supprimer l'étape"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </div>
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Allergènes</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-wrap gap-2">
+          {allergenEnum.options.map((a) => (
+            <label key={a} className="flex items-center gap-1 text-xs">
+              <input type="checkbox" value={a} {...register("allergen")} />
+              {a}
+            </label>
+          ))}
+        </CardContent>
+      </Card>
+
+      <div className="flex justify-end gap-2">
         <Button
           type="button"
-          variant="outline"
-          size="sm"
-          onClick={addIngredient}
+          variant="ghost"
+          onClick={() => router.push("/business/reciepe")}
         >
-          Ajouter un ingrédient
+          Annuler
         </Button>
-      </fieldset>
-
-      <Button type="submit" disabled={pending}>
-        {pending ? "Enregistrement…" : "Enregistrer la recette"}
-      </Button>
+        <Button type="submit" disabled={pending}>
+          {pending
+            ? "Enregistrement…"
+            : mode === "create"
+              ? "Créer"
+              : "Enregistrer"}
+        </Button>
+      </div>
     </form>
   );
 }

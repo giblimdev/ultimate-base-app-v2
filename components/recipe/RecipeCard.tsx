@@ -1,107 +1,103 @@
 /*
 path :           components/recipe/RecipeCard.tsx
-tag :            ["recipe", "component", "card", "ui"]
+tag :            ["recipe", "component", "card", "list"]
 projectId:       <UltimateBaseApp>
 type:            component
 generic:         false
 
-role:            Carte d'affichage d'une recette (contenu JsonB saveReciepes).
-                 Présentation pure : pas de logique métier.
-flow:            RecipeCard(props) → Card → titre, description, méta
-                 (temps, portions), aperçu ingrédients, slot actions.
-ecosystem:       Recipe = [ ...voir lib/validations/recipe.ts... ]
-relatedFiles:    ["@/lib/validations/recipe", "@/components/ui/card",
+role:            Carte de présentation d'une recette (titre, méta, badges, lien
+                 détail). Reçoit un slot actions pour les boutons delete/restore.
+
+flow:            RecipeCard → rend Card avec header (titre + badges) + description
+                 tronquée + footer actions.
+
+ecosystem:       Recipe = [
+                   "@/app/(app)/business/reciepe/[id]/edit/page.tsx",
+                   "@/app/(app)/business/reciepe/[id]/page.tsx",
+                   "@/app/(app)/business/reciepe/actions.ts",
+                   "@/app/(app)/business/reciepe/new/page.tsx",
+                   "@/app/(app)/business/reciepe/page.tsx",
+                   "@/app/(app)/business/reciepe/trash/page.tsx",
+                   "@/components/recipe/DeleteRecipeButton.tsx",
+                   "@/components/recipe/HardDeleteRecipeButton.tsx",
+                   "@/components/recipe/RecipeCard.tsx",
+                   "@/components/recipe/RecipeForm.tsx",
+                   "@/components/recipe/RecipeImportExport.tsx",
+                   "@/components/recipe/RestoreRecipeButton.tsx",
+                   "@/lib/recipe/serialize-recipes.ts",
+                   "@/lib/validations/recipe.ts",
+                 ]
+relatedFiles:    ["@/components/ui/card",
+                  "@/components/ui/badge",
+                  "@/app/(app)/business/reciepe/page.tsx"]
+imports:         ["react",
+                  "next/link",
+                  "@/components/ui/card",
                   "@/components/ui/badge"]
-imports:         ["react", "@/components/ui/card", "@/components/ui/badge",
-                  "@/lib/validations/recipe"]
 exports:         ["RecipeCard", "RecipeCardProps"]
 useBy:           ["@/app/(app)/business/reciepe/page.tsx",
                   "@/app/(app)/business/reciepe/trash/page.tsx"]
 
-userStories:     ["*en tant que je veux voir une carte de recette"]
+userStories:     ["*en tant qu'utilisateur je veux voir une carte recette dans la liste"]
 status:          wip
 pathChecked:     ✘false
 metaDataChecked: ✘false
 scriptChecked:   ✘false
 */
 import * as React from "react";
+import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import type { RecipeContentInput } from "@/lib/validations/recipe";
 
 export type RecipeCardProps = {
   id: string;
-  saveReciepes: unknown;
+  title: string;
+  slug: string;
+  description: string | null;
+  status: string;
+  difficulty: string;
+  prepMinutes: number | null;
+  cookMinutes: number | null;
+  servings: number | null;
   actions?: React.ReactNode;
 };
 
-function readContent(value: unknown): RecipeContentInput | null {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  return value as RecipeContentInput;
-}
-
-export function RecipeCard({ id, saveReciepes, actions }: RecipeCardProps) {
-  const content = readContent(saveReciepes);
-
-  if (!content) {
-    return (
-      <Card className="border-border/60">
-        <CardHeader>
-          <CardTitle className="text-sm font-mono text-muted-foreground">
-            {id.slice(0, 8)}
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="text-xs text-muted-foreground">
-          Contenu invalide
-        </CardContent>
-      </Card>
-    );
-  }
-
-  const totalTime = content.prepTimeMinutes + content.cookTimeMinutes;
-
+export function RecipeCard({
+  id,
+  title,
+  slug,
+  description,
+  status,
+  difficulty,
+  prepMinutes,
+  cookMinutes,
+  servings,
+  actions,
+}: RecipeCardProps) {
   return (
-    <Card className="flex h-full flex-col border-border/60">
+    <Card className="flex h-full flex-col">
       <CardHeader className="flex flex-row items-start justify-between gap-2">
         <div className="min-w-0">
-          <CardTitle className="truncate text-base">{content.title}</CardTitle>
-          {content.description ? (
-            <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">
-              {content.description}
-            </p>
-          ) : null}
+          <CardTitle className="truncate text-base">
+            <Link href={`/business/reciepe/${id}`} className="hover:underline">
+              {title}
+            </Link>
+          </CardTitle>
+          <p className="font-mono text-xs text-muted-foreground">/{slug}</p>
         </div>
-        {actions}
+        {actions ? <div className="shrink-0">{actions}</div> : null}
       </CardHeader>
-      <CardContent className="flex flex-col gap-2">
-        <div className="flex flex-wrap gap-1.5">
-          <Badge variant="secondary" className="text-[10px] tabular-nums">
-            {totalTime} min
-          </Badge>
-          <Badge variant="outline" className="text-[10px] tabular-nums">
-            {content.servings} pers.
-          </Badge>
-          <Badge variant="outline" className="text-[10px] tabular-nums">
-            {content.ingredients.length} ingr.
-          </Badge>
-          <Badge variant="outline" className="text-[10px] tabular-nums">
-            {content.steps.length} étapes
-          </Badge>
-        </div>
-        {content.ingredients.length > 0 ? (
-          <ul className="flex flex-col gap-0.5 text-xs text-muted-foreground">
-            {content.ingredients.slice(0, 3).map((ing, i) => (
-              <li key={i} className="truncate">
-                • {ing.name} — {ing.quantity} {ing.unit}
-              </li>
-            ))}
-            {content.ingredients.length > 3 ? (
-              <li className="italic">
-                + {content.ingredients.length - 3} autre(s)…
-              </li>
-            ) : null}
-          </ul>
+      <CardContent className="flex flex-1 flex-col gap-2">
+        {description ? (
+          <p className="line-clamp-3 text-sm text-muted-foreground">{description}</p>
         ) : null}
+        <div className="mt-auto flex flex-wrap gap-1.5">
+          <Badge variant="secondary">{status}</Badge>
+          <Badge variant="outline">{difficulty}</Badge>
+          {prepMinutes != null ? <Badge variant="outline">Prépa {prepMinutes} min</Badge> : null}
+          {cookMinutes != null ? <Badge variant="outline">Cuisson {cookMinutes} min</Badge> : null}
+          {servings != null ? <Badge variant="outline">{servings} portions</Badge> : null}
+        </div>
       </CardContent>
     </Card>
   );

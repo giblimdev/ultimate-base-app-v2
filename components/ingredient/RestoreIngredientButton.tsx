@@ -1,20 +1,42 @@
 /*
 path :           components/ingredient/RestoreIngredientButton.tsx
-tag :            ["ingredient", "component", "restore", "ui"]
+tag :            ["ingredient", "component", "restore"]
 projectId:       <UltimateBaseApp>
 type:            component
 generic:         false
 
-role:            Bouton client de restauration d'un Ingredient (deletedAt → null).
-flow:            onClick → restoreIngredient({ id }) → toast.
-ecosystem:       Ingredient = [ ...voir lib/validations/ingredient.ts... ]
-relatedFiles:    ["@/app/actions/ingredient/restoreIngredient.ts"]
-imports:         ["react", "@/components/ui/button",
-                  "@/app/actions/ingredient/restoreIngredient", "sonner"]
+role:            Bouton de restauration d'un ingrédient. Comme RecipeIngredient
+                 n'a pas de deletedAt, ce bouton est conservé pour compatibilité
+                 mais désactivé (no-op visuel) : il affiche un toast informatif.
+                 La corbeille ingrédients affiche les recettes en corbeille.
+
+flow:            RestoreIngredientButton → onClick → toast("Restaurez la recette
+                 parente pour retrouver l'ingrédient").
+
+ecosystem:       Ingredient = [
+                   "@/app/(app)/business/reciepe/ingredients/[id]/edit/page.tsx",
+                   "@/app/(app)/business/reciepe/ingredients/actions.ts",
+                   "@/app/(app)/business/reciepe/ingredients/new/page.tsx",
+                   "@/app/(app)/business/reciepe/ingredients/page.tsx",
+                   "@/app/(app)/business/reciepe/ingredients/trash/page.tsx",
+                   "@/components/ingredient/DeleteIngredientButton.tsx",
+                   "@/components/ingredient/HardDeleteIngredientButton.tsx",
+                   "@/components/ingredient/IngredientCard.tsx",
+                   "@/components/ingredient/IngredientForm.tsx",
+                   "@/components/ingredient/IngredientImportExport.tsx",
+                   "@/components/ingredient/RestoreIngredientButton.tsx",
+                   "@/lib/ingredient/serialize-ingredients.ts",
+                   "@/lib/validations/ingredient.ts",
+                 ]
+relatedFiles:    ["@/components/ui/button"]
+imports:         ["react",
+                  "sonner",
+                  "lucide-react",
+                  "@/components/ui/button"]
 exports:         ["RestoreIngredientButton", "RestoreIngredientButtonProps"]
 useBy:           ["@/app/(app)/business/reciepe/ingredients/trash/page.tsx"]
 
-userStories:     ["*en tant que je veux restaurer un ingrédient"]
+userStories:     ["*en tant qu'utilisateur je veux comprendre comment restaurer un ingrédient"]
 status:          wip
 pathChecked:     ✘false
 metaDataChecked: ✘false
@@ -23,34 +45,29 @@ scriptChecked:   ✘false
 "use client";
 
 import * as React from "react";
-import { Button } from "@/components/ui/button";
-import { restoreIngredient } from "@/app/actions/ingredient/restoreIngredient";
 import { toast } from "sonner";
+import { RotateCcw } from "lucide-react";
+import { Button } from "@/components/ui/button";
 
-export type RestoreIngredientButtonProps = {
-  id: string;
-};
+export type RestoreIngredientButtonProps = { id: string };
 
 export function RestoreIngredientButton({ id }: RestoreIngredientButtonProps) {
-  const [pending, startTransition] = React.useTransition();
-
-  const handleClick = () => {
-    startTransition(async () => {
-      const result = await restoreIngredient({ id });
-      if (result.ok) toast.success("Ingrédient restauré");
-      else toast.error(result.error);
-    });
+  const onClick = () => {
+    toast.info(
+      "Les ingrédients suivent leur recette : restaurez la recette parente pour les retrouver.",
+    );
   };
 
   return (
     <Button
       type="button"
-      variant="outline"
       size="sm"
-      disabled={pending}
-      onClick={handleClick}
+      variant="outline"
+      onClick={onClick}
+      aria-label="Restaurer l'ingrédient"
+      data-id={id}
     >
-      {pending ? "…" : "Restaurer"}
+      <RotateCcw className="mr-1 h-4 w-4" /> Restaurer
     </Button>
   );
 }

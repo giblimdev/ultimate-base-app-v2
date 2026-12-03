@@ -1,23 +1,46 @@
 /*
 path :           app/(app)/business/reciepe/ingredients/page.tsx
-tag :            ["ingredient", "page", "list", "crud", "reciepe", "import", "export"]
+tag :            ["ingredient", "page", "list", "crud", "import", "export"]
 projectId:       <UltimateBaseApp>
 type:            page
 generic:         false
 
-role:            Liste des ingrédients actifs + panneau import/export JSON.
-                 Rendu dynamique via <Suspense> (cacheComponents: true).
+role:            Liste des ingrédients d'une recette (filtre recipeId en query).
+                 Sans recipeId → état vide avec lien vers les recettes.
+                 Affiche IngredientCard + DeleteIngredientButton +
+                 IngredientImportExport. Rendu dynamique via <Suspense>.
+
 flow:            IngredientsPage → <Suspense> → IngredientsList
-                 (await connection() → prisma.ingredient.findMany →
-                 IngredientCard[] → DeleteIngredientButton +
-                 IngredientImportExport).
-ecosystem:       Ingredient = [ ...voir lib/validations/ingredient.ts... ]
-relatedFiles:    ["@/lib/db", "@/components/ingredient/IngredientCard.tsx",
-                  "@/components/ingredient/DeleteIngredientButton.tsx",
-                  "@/components/ingredient/IngredientImportExport.tsx",
-                  "@/lib/ingredient/serialize-ingredients.ts"]
-imports:         ["react", "next/server", "next/link", "@/lib/db",
-                  "@/components/ui/button", "@/components/ui/card",
+                 (searchParams → recipeId → connection() →
+                 prisma.recipeIngredient.findMany where recipeId →
+                 serializeIngredientsToImportJson → cartes + import/export).
+
+ecosystem:       Ingredient = [
+                   "@/app/(app)/business/reciepe/ingredients/[id]/edit/page.tsx",
+                   "@/app/(app)/business/reciepe/ingredients/actions.ts",
+                   "@/app/(app)/business/reciepe/ingredients/new/page.tsx",
+                   "@/app/(app)/business/reciepe/ingredients/page.tsx",
+                   "@/app/(app)/business/reciepe/ingredients/trash/page.tsx",
+                   "@/components/ingredient/DeleteIngredientButton.tsx",
+                   "@/components/ingredient/HardDeleteIngredientButton.tsx",
+                   "@/components/ingredient/IngredientCard.tsx",
+                   "@/components/ingredient/IngredientForm.tsx",
+                   "@/components/ingredient/IngredientImportExport.tsx",
+                   "@/components/ingredient/RestoreIngredientButton.tsx",
+                   "@/lib/ingredient/serialize-ingredients.ts",
+                   "@/lib/validations/ingredient.ts",
+                 ]
+relatedFiles:    ["@/lib/db",
+                  "@/components/ingredient/IngredientCard",
+                  "@/components/ingredient/DeleteIngredientButton",
+                  "@/components/ingredient/IngredientImportExport",
+                  "@/lib/ingredient/serialize-ingredients"]
+imports:         ["react",
+                  "next/server",
+                  "next/link",
+                  "@/lib/db",
+                  "@/components/ui/button",
+                  "@/components/ui/card",
                   "@/components/ingredient/IngredientCard",
                   "@/components/ingredient/DeleteIngredientButton",
                   "@/components/ingredient/IngredientImportExport",
@@ -25,7 +48,7 @@ imports:         ["react", "next/server", "next/link", "@/lib/db",
 exports:         ["default IngredientsPage"]
 useBy:           []
 
-userStories:     ["*en tant que je veux lister et importer/exporter les ingrédients"]
+userStories:     ["*en tant que je veux lister et importer/exporter les ingrédients d'une recette"]
 status:          wip
 pathChecked:     ✘false
 metaDataChecked: ✘false
@@ -42,41 +65,79 @@ import { DeleteIngredientButton } from "@/components/ingredient/DeleteIngredient
 import { IngredientImportExport } from "@/components/ingredient/IngredientImportExport";
 import { serializeIngredientsToImportJson } from "@/lib/ingredient/serialize-ingredients";
 
-async function IngredientsList() {
+type SearchParams = Promise<{ recipeId?: string }>;
+
+async function IngredientsList({ searchParams }: { searchParams: SearchParams }) {
+  const { recipeId } = await searchParams;
   await connection();
 
-  const ingredients = await prisma.ingredient.findMany({
-    where: { deletedAt: null },
-    orderBy: { createdAt: "desc" },
-    select: { id: true, saveIngredients: true, createdAt: true },
+  if (!recipeId) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Aucune recette sélectionnée</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-2 text-sm text-muted-foreground">
+          <p>
+            Les ingrédients sont rattachés à une recette. Ouvrez une recette
+            puis cliquez sur « Ingrédients » pour les gérer.
+          </p>
+          <Link href="/business/reciepe" className={buttonVariants({ size: "sm" })}>
+            Voir les recettes
+          </Link>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const recipe = await prisma.recipe.findUnique({
+    where: { id: recipeId },
+    select: { id: true, title: true, deletedAt: true },
   });
 
-  const jsonExport = serializeIngredientsToImportJson(ingredients);
+  if (!recipe || recipe.deletedAt) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Recette introuvable</CardTitle>
+        </CardHeader>
+        <CardContent className="text-sm text-muted-foreground">
+          Cette recette n&apos;existe pas ou a été supprimée.
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const ingredients = await prisma.recipeIngredient.findMany({
+    where: { recipeId },
+    orderBy: { position: "asc" },
+  });
+
+  const jsonExport = serializeIngredientsToImportJson(recipeId, ingredients);
 
   return (
     <>
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
-            Ingrédients
+            Ingrédients — {recipe.title}
           </h1>
           <p className="text-sm text-muted-foreground">
-            {ingredients.length} ingrédient{ingredients.length > 1 ? "s" : ""}{" "}
-            actif{ingredients.length > 1 ? "s" : ""}
+            {ingredients.length} ingrédient{ingredients.length > 1 ? "s" : ""}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Link
-            href="/business/reciepe/ingredients/new"
+            href={`/business/reciepe/ingredients/new?recipeId=${recipeId}`}
             className={buttonVariants({ size: "sm" })}
           >
-            Nouveau
+            Nouvel ingrédient
           </Link>
           <Link
-            href="/business/reciepe/ingredients/trash"
-            className={buttonVariants({ variant: "outline", size: "sm" })}
+            href={`/business/reciepe/${recipeId}`}
+            className={buttonVariants({ variant: "ghost", size: "sm" })}
           >
-            Corbeille
+            Retour à la recette
           </Link>
         </div>
       </header>
@@ -87,7 +148,7 @@ async function IngredientsList() {
             <CardTitle className="text-base">Aucun ingrédient</CardTitle>
           </CardHeader>
           <CardContent className="text-sm text-muted-foreground">
-            Créez votre premier ingrédient ou importez un JSON ci-dessous.
+            Ajoutez votre premier ingrédient ou importez un JSON ci-dessous.
           </CardContent>
         </Card>
       ) : (
@@ -96,19 +157,31 @@ async function IngredientsList() {
             <IngredientCard
               key={ing.id}
               id={ing.id}
-              saveIngredients={ing.saveIngredients}
-              actions={<DeleteIngredientButton id={ing.id} />}
+              recipeId={recipeId}
+              name={ing.name}
+              ingredientCategory={ing.ingredientCategory}
+              description={ing.description}
+              quantity={ing.quantity}
+              unit={ing.unit}
+              allergen={ing.allergen}
+              actions={
+                <DeleteIngredientButton id={ing.id} recipeId={recipeId} />
+              }
             />
           ))}
         </div>
       )}
 
-      <IngredientImportExport exportJson={jsonExport} />
+      <IngredientImportExport recipeId={recipeId} exportJson={jsonExport} />
     </>
   );
 }
 
-export default function IngredientsPage() {
+export default function IngredientsPage({
+  searchParams,
+}: {
+  searchParams: SearchParams;
+}) {
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-8">
       <Suspense
@@ -118,7 +191,7 @@ export default function IngredientsPage() {
           </div>
         }
       >
-        <IngredientsList />
+        <IngredientsList searchParams={searchParams} />
       </Suspense>
     </main>
   );

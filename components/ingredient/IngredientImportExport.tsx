@@ -1,37 +1,49 @@
 /*
 path :           components/ingredient/IngredientImportExport.tsx
-tag :            ["ingredient", "component", "import", "export", "json", "crud"]
+tag :            ["ingredient", "component", "import", "export", "json"]
 projectId:       <UltimateBaseApp>
 type:            component
 generic:         false
 
-role:            Panneau client d'import/export JSON des ingrédients.
-                 - Import : colle un JSON compatible bulkImportIngredientsSchema,
-                   appelle bulkImportIngredients, toast + reset.
-                 - Export : copie dans le presse-papiers ou télécharge un .json
-                   généré par serializeIngredientsToImportJson.
-                 - Modèle : charge INGREDIENT_IMPORT_TEMPLATE dans la textarea.
-                 "use client" requis : state local + clipboard + Server Action.
-flow:            IngredientImportExport({ exportJson }) →
-                 textarea → validate JSON.parse → bulkImportIngredients →
-                 toast → router.refresh() (revalidation via action).
-                 Bouton Copier → navigator.clipboard.
-                 Bouton Télécharger → Blob + URL.createObjectURL.
-ecosystem:       Ingredient = [ ...voir lib/validations/ingredient.ts... ]
-relatedFiles:    ["@/app/actions/ingredient/bulkImportIngredients.ts",
-                  "@/lib/json-templates/ingredient.ts",
-                  "@/lib/validations/ingredient.ts",
-                  "@/components/ui/button",
-                  "@/components/ui/card"]
-imports:         ["react", "next/navigation", "@/components/ui/button",
-                  "@/components/ui/card", "@/components/ui/input",
-                  "@/lib/json-templates/ingredient",
-                  "@/app/actions/ingredient/bulkImportIngredients",
-                  "sonner"]
+role:            Panneau import/export JSON des ingrédients d'une recette.
+                 Reçoit recipeId + exportJson (déjà sérialisé côté serveur).
+                 Import parse via parseIngredientsJson puis importIngredients.
+
+flow:            IngredientImportExport → onglet export (copier/download) /
+                 onglet import (textarea → parseIngredientsJson →
+                 importIngredients → toast → refresh).
+
+ecosystem:       Ingredient = [
+                   "@/app/(app)/business/reciepe/ingredients/[id]/edit/page.tsx",
+                   "@/app/(app)/business/reciepe/ingredients/actions.ts",
+                   "@/app/(app)/business/reciepe/ingredients/new/page.tsx",
+                   "@/app/(app)/business/reciepe/ingredients/page.tsx",
+                   "@/app/(app)/business/reciepe/ingredients/trash/page.tsx",
+                   "@/components/ingredient/DeleteIngredientButton.tsx",
+                   "@/components/ingredient/HardDeleteIngredientButton.tsx",
+                   "@/components/ingredient/IngredientCard.tsx",
+                   "@/components/ingredient/IngredientForm.tsx",
+                   "@/components/ingredient/IngredientImportExport.tsx",
+                   "@/components/ingredient/RestoreIngredientButton.tsx",
+                   "@/lib/ingredient/serialize-ingredients.ts",
+                   "@/lib/validations/ingredient.ts",
+                 ]
+relatedFiles:    ["@/lib/ingredient/serialize-ingredients",
+                  "@/app/(app)/business/reciepe/ingredients/actions",
+                  "@/components/ui/card",
+                  "@/components/ui/button"]
+imports:         ["react",
+                  "next/navigation",
+                  "sonner",
+                  "lucide-react",
+                  "@/app/(app)/business/reciepe/ingredients/actions",
+                  "@/lib/ingredient/serialize-ingredients",
+                  "@/components/ui/card",
+                  "@/components/ui/button"]
 exports:         ["IngredientImportExport", "IngredientImportExportProps"]
 useBy:           ["@/app/(app)/business/reciepe/ingredients/page.tsx"]
 
-userStories:     ["*en tant que je veux importer/exporter les ingrédients en JSON"]
+userStories:     ["*en tant qu'utilisateur je veux importer/exporter les ingrédients d'une recette"]
 status:          wip
 pathChecked:     ✘false
 metaDataChecked: ✘false
@@ -41,142 +53,115 @@ scriptChecked:   ✘false
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { INGREDIENT_IMPORT_TEMPLATE } from "@/lib/json-templates/ingredient";
-import { bulkImportIngredients } from "@/app/actions/ingredient/bulkImportIngredients";
 import { toast } from "sonner";
+import { Copy, Upload, Download } from "lucide-react";
+import { importIngredients } from "@/app/(app)/business/reciepe/ingredients/actions";
+import { parseIngredientsJson } from "@/lib/ingredient/serialize-ingredients";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 
 export type IngredientImportExportProps = {
-  /** JSON d'export courant, déjà sérialisé côté serveur. */
+  recipeId: string;
   exportJson: string;
 };
 
 export function IngredientImportExport({
+  recipeId,
   exportJson,
 }: IngredientImportExportProps) {
   const router = useRouter();
-  const [jsonText, setJsonText] = React.useState("");
-  const [pending, startTransition] = React.useTransition();
+  const [importText, setImportText] = React.useState("");
+  const [pending, setPending] = React.useState(false);
 
-  const handleLoadTemplate = () => {
-    setJsonText(JSON.stringify(INGREDIENT_IMPORT_TEMPLATE, null, 2));
-  };
-
-  const handleImport = () => {
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(jsonText);
-    } catch {
-      toast.error("JSON invalide : vérifiez la syntaxe.");
-      return;
-    }
-
-    startTransition(async () => {
-      const result = await bulkImportIngredients(parsed);
-      if (result.ok) {
-        toast.success(`${result.count} ingrédient(s) importé(s)`);
-        setJsonText("");
-        router.refresh();
-      } else {
-        toast.error(result.error);
-      }
-    });
-  };
-
-  const handleCopyExport = async () => {
+  const copyExport = async () => {
     try {
       await navigator.clipboard.writeText(exportJson);
-      toast.success("Export copié dans le presse-papiers");
+      toast.success("JSON copié");
     } catch {
-      toast.error("Impossible de copier l'export");
+      toast.error("Impossible de copier");
     }
   };
 
-  const handleDownloadExport = () => {
+  const downloadExport = () => {
     const blob = new Blob([exportJson], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `ingredients-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = "ingredients.json";
     a.click();
     URL.revokeObjectURL(url);
-    toast.success("Fichier JSON téléchargé");
+  };
+
+  const onImport = async () => {
+    setPending(true);
+    try {
+      const parsed = parseIngredientsJson(importText);
+      if (parsed.recipeId !== recipeId) {
+        toast.error("Le recipeId du JSON ne correspond pas à la recette courante");
+        return;
+      }
+      await importIngredients(parsed);
+      toast.success(`${parsed.ingredients.length} ingrédient(s) importé(s)`);
+      setImportText("");
+      router.refresh();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "JSON invalide");
+    } finally {
+      setPending(false);
+    }
   };
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-base">Import / Export JSON</CardTitle>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        {/* Import */}
-        <div className="flex flex-col gap-2">
-          <p className="text-xs text-muted-foreground">
-            Collez un JSON compatible avec le schéma d&apos;import, ou chargez
-            le modèle ci-dessous. Chaque ligne devient un ingrédient distinct.
-          </p>
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Export</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-2">
           <textarea
-            value={jsonText}
-            onChange={(e) => setJsonText(e.target.value)}
-            rows={10}
-            placeholder='{ "items": [ { "name": "Farine", "category": "CEREAL", "quantity": 500, "unit": "G", "note": null } ] }'
-            aria-label="JSON d'import des ingrédients"
-            className="w-full rounded-md border border-input bg-background p-3 font-mono text-xs"
+            readOnly
+            value={exportJson}
+            rows={12}
+            className="w-full rounded-md border border-border bg-muted/40 px-2 py-1 font-mono text-xs"
           />
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" size="sm" onClick={handleLoadTemplate}>
-              Charger le modèle
+          <div className="flex gap-2">
+            <Button type="button" size="sm" variant="outline" onClick={copyExport}>
+              <Copy className="mr-1 h-4 w-4" /> Copier
             </Button>
             <Button
               type="button"
               size="sm"
-              onClick={handleImport}
-              disabled={pending || jsonText.trim() === ""}
+              variant="outline"
+              onClick={downloadExport}
             >
-              {pending ? "Import…" : "Importer"}
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => setJsonText("")}
-              disabled={jsonText === ""}
-            >
-              Effacer
+              <Download className="mr-1 h-4 w-4" /> Télécharger
             </Button>
           </div>
-        </div>
+        </CardContent>
+      </Card>
 
-        {/* Export */}
-        <div className="flex flex-col gap-2 border-t border-border/60 pt-3">
-          <p className="text-xs text-muted-foreground">
-            Export du JSON courant (toutes les lignes de tous les ingrédients
-            actifs).
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={handleCopyExport}
-            >
-              Copier le JSON
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={handleDownloadExport}
-            >
-              Télécharger .json
-            </Button>
-          </div>
-          <pre className="max-h-60 overflow-auto rounded-lg border border-border/60 bg-muted/50 p-3 font-mono text-xs">
-            <code>{exportJson}</code>
-          </pre>
-        </div>
-      </CardContent>
-    </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Import</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-2">
+          <textarea
+            value={importText}
+            onChange={(e) => setImportText(e.target.value)}
+            rows={12}
+            placeholder='{ "recipeId": "...", "ingredients": [ ... ] }'
+            className="w-full rounded-md border border-border bg-background px-2 py-1 font-mono text-xs"
+          />
+          <Button
+            type="button"
+            size="sm"
+            disabled={pending || importText.trim().length === 0}
+            onClick={onImport}
+          >
+            <Upload className="mr-1 h-4 w-4" /> Importer
+          </Button>
+        </CardContent>
+      </Card>
+    </div>
   );
 }

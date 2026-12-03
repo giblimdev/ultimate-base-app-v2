@@ -1,20 +1,42 @@
 /*
 path :           components/recipe/RestoreRecipeButton.tsx
-tag :            ["recipe", "component", "restore", "ui"]
+tag :            ["recipe", "component", "restore"]
 projectId:       <UltimateBaseApp>
 type:            component
 generic:         false
 
-role:            Bouton client de restauration d'une recette.
-flow:            onClick → restoreRecipe({ id }) → toast.
-ecosystem:       Recipe = [ ...voir lib/validations/recipe.ts... ]
-relatedFiles:    ["@/app/actions/recipe/restoreRecipe.ts"]
-imports:         ["react", "@/components/ui/button",
-                  "@/app/actions/recipe/restoreRecipe", "sonner"]
+role:            Bouton de restauration d'une recette (deletedAt = null).
+
+flow:            RestoreRecipeButton → onClick → restoreRecipe(id) → toast → refresh.
+
+ecosystem:       Recipe = [
+                   "@/app/(app)/business/reciepe/[id]/edit/page.tsx",
+                   "@/app/(app)/business/reciepe/[id]/page.tsx",
+                   "@/app/(app)/business/reciepe/actions.ts",
+                   "@/app/(app)/business/reciepe/new/page.tsx",
+                   "@/app/(app)/business/reciepe/page.tsx",
+                   "@/app/(app)/business/reciepe/trash/page.tsx",
+                   "@/components/recipe/DeleteRecipeButton.tsx",
+                   "@/components/recipe/HardDeleteRecipeButton.tsx",
+                   "@/components/recipe/RecipeCard.tsx",
+                   "@/components/recipe/RecipeForm.tsx",
+                   "@/components/recipe/RecipeImportExport.tsx",
+                   "@/components/recipe/RestoreRecipeButton.tsx",
+                   "@/lib/recipe/serialize-recipes.ts",
+                   "@/lib/validations/recipe.ts",
+                 ]
+relatedFiles:    ["@/app/(app)/business/reciepe/actions",
+                  "@/components/ui/button"]
+imports:         ["react",
+                  "next/navigation",
+                  "sonner",
+                  "lucide-react",
+                  "@/app/(app)/business/reciepe/actions",
+                  "@/components/ui/button"]
 exports:         ["RestoreRecipeButton", "RestoreRecipeButtonProps"]
 useBy:           ["@/app/(app)/business/reciepe/trash/page.tsx"]
 
-userStories:     ["*en tant que je veux restaurer une recette"]
+userStories:     ["*en tant qu'utilisateur je veux restaurer une recette"]
 status:          wip
 pathChecked:     ✘false
 metaDataChecked: ✘false
@@ -23,32 +45,34 @@ scriptChecked:   ✘false
 "use client";
 
 import * as React from "react";
-import { Button } from "@/components/ui/button";
-import { restoreRecipe } from "@/app/actions/recipe/restoreRecipe";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { RotateCcw } from "lucide-react";
+import { restoreRecipe } from "@/app/(app)/business/reciepe/actions";
+import { Button } from "@/components/ui/button";
 
 export type RestoreRecipeButtonProps = { id: string };
 
 export function RestoreRecipeButton({ id }: RestoreRecipeButtonProps) {
-  const [pending, startTransition] = React.useTransition();
+  const router = useRouter();
+  const [pending, setPending] = React.useState(false);
 
-  const handleClick = () => {
-    startTransition(async () => {
-      const result = await restoreRecipe({ id });
-      if (result.ok) toast.success("Recette restaurée");
-      else toast.error(result.error);
-    });
+  const onClick = async () => {
+    setPending(true);
+    try {
+      await restoreRecipe(id);
+      toast.success("Recette restaurée");
+      router.refresh();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Erreur");
+    } finally {
+      setPending(false);
+    }
   };
 
   return (
-    <Button
-      type="button"
-      variant="outline"
-      size="sm"
-      disabled={pending}
-      onClick={handleClick}
-    >
-      {pending ? "…" : "Restaurer"}
+    <Button type="button" size="sm" variant="outline" disabled={pending} onClick={onClick}>
+      <RotateCcw className="mr-1 h-4 w-4" /> Restaurer
     </Button>
   );
 }
