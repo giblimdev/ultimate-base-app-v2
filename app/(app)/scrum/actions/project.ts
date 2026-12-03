@@ -1,32 +1,36 @@
 /*
 path :           app/(app)/scrum/actions/project.ts
 tag :            ["scrum", "action", "project", "crud", "server",
-                  "create", "update", "delete"]
+                  "create", "update", "delete", "view-mode", "reorder"]
 projectId:       <UltimateBaseApp>
 type:            action
 generic:         false
 
-role:            Server Actions CRUD du projet Scrum. Quatre actions :
-                 createProject, updateProject, updateProjectAction (wrapper
-                 redirect pour la page edit), deleteProject (soft delete
-                 via deltedAt). Chaque action valide via Zod
-                 (createProjectInputSchema, updateProjectInputSchema),
-                 appelle requireScrumAccess / requireScrumOwner (accès
-                 libre pour l'instant), lit/écrit via queries.ts et
+role:            Server Actions CRUD du projet Scrum + deux actions ajoutées
+                 pour la vue (list/grid/kanban) et le réordonnancement
+                 global des projets. Six actions : createProject,
+                 updateProject, updateProjectAction, deleteProject,
+                 updateViewMode (nouveau), reorderProjects (nouveau).
+                 Chaque action valide via Zod, appelle requireScrumAccess
+                 / requireScrumOwner, lit/écrit via queries.ts et
                  mutations.ts, puis revalidatePath. Retourne un résultat
                  discriminé (ok/error) pour que le client puisse afficher
                  un toast sans lever.
 
 flow:            createProject(input) → zod.safeParse → requireScrumAccess
-                 → createEmptyTree → createScrumRow → revalidatePath
-                 ("/scrum/projects") → { ok: true, scrumId }. updateProject
-                 (input) → zod.safeParse → requireScrumOwner → loadScrumTree
-                 → merge project patch + updatedAt → replaceScrumTree →
-                 revalidatePath → { ok: true }. updateProjectAction({ scrumId,
-                 data }) → updateProject({ scrumId, patch: data }) → si ok:
-                 redirect(`/scrum/projects/${scrumId}`). deleteProject
-                 (scrumId) → requireScrumOwner → softDeleteScrum →
-                 revalidatePath → { ok: true }.
+                 → createEmptyTree → createScrumRow → revalidatePath →
+                 { ok: true, scrumId }. updateProject(input) → zod.safeParse
+                 → requireScrumOwner → loadScrumTree → merge project patch
+                 + updatedAt → replaceScrumTree → revalidatePath → { ok: true }.
+                 updateProjectAction({ scrumId, data }) → updateProject →
+                 si ok: redirect. deleteProject(scrumId) →
+                 requireScrumOwner → softDeleteScrum → revalidatePath.
+                 updateViewMode(scrumId, viewMode) → requireScrumOwner →
+                 loadScrumTree → merge project.viewMode → replaceScrumTree
+                 → revalidatePath → { ok: true }.
+                 reorderProjects(orderedIds) → requireScrumAccess →
+                 pour chaque id : loadScrumTree → merge project.position
+                 = index → replaceScrumTree → revalidatePath.
 
 ecosystem:       Scrum = [
                    "@/app/(app)/scrum/actions/epic.ts",
@@ -70,16 +74,21 @@ relatedFiles:    ["@/lib/scrum/schema.ts",
                   "@/lib/scrum/mutations.ts",
                   "@/lib/scrum/access.ts",
                   "@/lib/scrum/defaults.ts",
-                  "@/app/(app)/scrum/projects/[projectId]/edit/page.tsx"]
-imports:         ["next/cache", "next/navigation", "@/lib/scrum/schema",
-                  "@/lib/scrum/queries", "@/lib/scrum/mutations",
-                  "@/lib/scrum/access", "@/lib/scrum/defaults"]
+                  "@/lib/scrum/types.ts",
+                  "@/app/(app)/scrum/projects/[projectId]/edit/page.tsx",
+                  "@/app/(app)/scrum/projects/page.tsx"]
+imports:         ["next/cache", "next/navigation", "zod",
+                  "@/lib/scrum/schema", "@/lib/scrum/queries",
+                  "@/lib/scrum/mutations", "@/lib/scrum/access",
+                  "@/lib/scrum/defaults", "@/lib/scrum/types"]
 exports:         ["createProject", "updateProject", "updateProjectAction",
-                  "deleteProject", "ActionResult"]
+                  "deleteProject", "updateViewMode", "reorderProjects",
+                  "ActionResult"]
 useBy:           ["@/components/scrum/ProjectForm.tsx",
                   "@/app/(app)/scrum/projects/new/page.tsx",
                   "@/app/(app)/scrum/projects/[projectId]/edit/page.tsx",
                   "@/app/(app)/scrum/projects/[projectId]/page.tsx",
+                  "@/app/(app)/scrum/projects/page.tsx",
                   "@/app/(app)/scrum/actions/feature.ts",
                   "@/app/(app)/scrum/actions/persona.ts",
                   "@/app/(app)/scrum/actions/epic.ts",
@@ -89,19 +98,24 @@ useBy:           ["@/components/scrum/ProjectForm.tsx",
 
 userStories:     ["*en tant qu'utilisateur je veux créer un projet Scrum",
                   "*en tant qu'utilisateur je veux modifier les infos d'un projet",
-                  "*en tant qu'utilisateur je veux supprimer un projet"]
+                  "*en tant qu'utilisateur je veux supprimer un projet",
+                  "*en tant qu'utilisateur je veux choisir list/grid/kanban par projet",
+                  "*en tant qu'utilisateur je veux réordonner mes projets par DnD"]
 status:          wip
 pathChecked:     ✔true
 metaDataChecked: ✔true
-scriptChecked:   ✔true
+scriptChecked:   ✘false
 */
+
 "use server";
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { z } from "zod";
 import {
   createProjectInputSchema,
   updateProjectInputSchema,
+  reorderProjectsInputSchema,
 } from "@/lib/scrum/schema";
 import { loadScrumTree } from "@/lib/scrum/queries";
 import {
@@ -111,6 +125,7 @@ import {
 } from "@/lib/scrum/mutations";
 import { requireScrumAccess, requireScrumOwner } from "@/lib/scrum/access";
 import { createEmptyTree } from "@/lib/scrum/defaults";
+import type { ViewMode } from "@/lib/scrum/types";
 
 export type ActionResult<T = undefined> =
   | { ok: true; data?: T }
@@ -211,6 +226,88 @@ export async function deleteProject(scrumId: string): Promise<ActionResult> {
   }
   await requireScrumOwner(scrumId);
   await softDeleteScrum(scrumId);
+  revalidatePath("/scrum/projects");
+  revalidatePath("/scrum");
+  return { ok: true };
+}
+
+// ── NOUVEAU : persistance du mode d'affichage (list | grid | kanban) ──
+
+const updateViewModeInputSchema = z.object({
+  scrumId: z.string().min(1),
+  viewMode: z.enum(["list", "grid", "kanban"]),
+});
+
+export async function updateViewMode(
+  input: unknown,
+): Promise<ActionResult> {
+  const parsed = updateViewModeInputSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: "Données invalides.",
+      issues: parsed.error.issues.map(
+        (i) => `${i.path.join(".") || "(racine)"} : ${i.message}`,
+      ),
+    };
+  }
+
+  const { scrumId, viewMode } = parsed.data;
+  await requireScrumOwner(scrumId);
+
+  const tree = await loadScrumTree(scrumId);
+  if (!tree) {
+    return { ok: false, error: "Projet introuvable." };
+  }
+
+  await replaceScrumTree(scrumId, {
+    ...tree,
+    project: {
+      ...tree.project,
+      viewMode: viewMode as ViewMode,
+      updatedAt: new Date().toISOString(),
+    },
+  });
+
+  revalidatePath(`/scrum/projects/${scrumId}`);
+  revalidatePath("/scrum/projects");
+  return { ok: true };
+}
+
+// ── NOUVEAU : réordonnancement global des projets (JSONB project.position) ──
+
+export async function reorderProjects(
+  input: unknown,
+): Promise<ActionResult> {
+  const parsed = reorderProjectsInputSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: "Données invalides.",
+      issues: parsed.error.issues.map(
+        (i) => `${i.path.join(".") || "(racine)"} : ${i.message}`,
+      ),
+    };
+  }
+
+  await requireScrumAccess();
+  const { orderedIds } = parsed.data;
+  const now = new Date().toISOString();
+
+  for (let index = 0; index < orderedIds.length; index++) {
+    const scrumId = orderedIds[index];
+    const tree = await loadScrumTree(scrumId);
+    if (!tree) continue;
+    await replaceScrumTree(scrumId, {
+      ...tree,
+      project: {
+        ...tree.project,
+        position: index,
+        updatedAt: now,
+      },
+    });
+  }
+
   revalidatePath("/scrum/projects");
   revalidatePath("/scrum");
   return { ok: true };

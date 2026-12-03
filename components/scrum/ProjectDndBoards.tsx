@@ -15,7 +15,7 @@ role:            Wrapper client des 3 boards DnD d'un projet Scrum (Tasks → US
                  « sans parent »), et branche les Server Actions de dnd.ts.
                  Une action en échec lève une Error : DndBoard l'affiche.
                  "use client" justifié : fonctions de rappel + DndBoard client.
-
+ 
 flow:            ProjectDndBoards({ scrumId, tasks, userStories, epics,
                  sprints }) → useMemo → items/colonnes de chaque flux →
                  <DndBoard onMove onReorder> → action dnd.ts → assertOk →

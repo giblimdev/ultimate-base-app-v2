@@ -1,28 +1,38 @@
 /*
 path :           components/scrum/UserStoryBoard.tsx
 tag :            ["scrum", "user-story", "us", "board", "crud", "client",
-                  "json"]
+                  "json", "view-mode", "dnd", "kanban"]
 projectId:       <UltimateBaseApp>
-type:            component
+type :           component
 generic:         false
 
 role:            Board CRUD des user stories d'un projet Scrum. Composant
-                 client ("use client" justifié par useState/useEffect et
-                 les handlers de formulaire). Formulaire ajout (title,
-                 asA, iWant, soThat, epicId, sprintId, storyPoints,
-                 priority, status), édition inline, suppression,
-                 JsonEditor permissif (accepte JSON complet avec
-                 id/position OU JSON simplifié sans id/position). Appelle
-                 addUserStory / updateUserStory / removeUserStory puis
-                 router.refresh(). Reçoit epics et sprints pour les selects
-                 de rattachement.
+                 client. Formulaire ajout, édition inline, suppression,
+                 JsonEditor permissif, toolbar sticky + DnD vertical
+                 (list/grid) + vue kanban (TODO/DOING/DONE) via
+                 ScrumSortableView branché sur reorderUserStories +
+                 persistance du mode via updateViewMode. Depuis cette
+                 version : plus de state local `stories` ni de useEffect
+                 de synchronisation (React 19 : setState dans un effect =
+                 render en cascade). Le rendu lit directement
+                 `initialUserStories` ; après chaque mutation,
+                 `router.refresh()` remonte le composant avec les nouvelles
+                 props. Conserve intégralement le CRUD et le JsonEditor
+                 existants. Reçoit epics et sprints pour les selects de
+                 rattachement.
+                 "use client" justifié : handlers, DndContext via
+                 ScrumSortableView.
 
 flow:            UserStoryBoard({ scrumId, initialUserStories, epics,
-                 sprints }) → useState(stories) → formulaire ajout →
-                 addUserStory → router.refresh() → édition inline →
+                 sprints, mode, onViewModePersist }) → formulaire ajout →
+                 addUserStory → router.refresh() (remonte avec nouvelles
+                 props) → ScrumSortableView (items=initialUserStories,
+                 renderItem=UserStoryItem, allowKanban,
+                 renderKanban=UserStoryKanbanBoard) → DnD →
+                 reorderUserStories → router.refresh() → édition inline →
                  updateUserStory → suppression → removeUserStory →
-                 JsonEditor → onApply → boucle add/update (si item.id
-                 existe → update, sinon → add) → router.refresh().
+                 JsonEditor → onApply → boucle add/update →
+                 router.refresh().
 
 ecosystem:       Scrum = [
                    "@/app/(app)/scrum/actions/epic.ts",
@@ -50,9 +60,14 @@ ecosystem:       Scrum = [
                    "@/components/scrum/PersonaBoard.tsx",
                    "@/components/scrum/ProjectForm.tsx",
                    "@/components/scrum/ProjectSummaryCard.tsx",
+                   "@/components/scrum/ScrumSortableView.tsx",
+                   "@/components/scrum/SortableItem.tsx",
                    "@/components/scrum/SprintBoard.tsx",
                    "@/components/scrum/TaskBoard.tsx",
                    "@/components/scrum/UserStoryBoard.tsx",
+                   "@/components/scrum/UserStoryKanbanBoard.tsx",
+                   "@/components/scrum/ViewModeToggle.tsx",
+                   "@/components/scrum/items/UserStoryItem.tsx",
                    "@/lib/scrum/access.ts",
                    "@/lib/scrum/defaults.ts",
                    "@/lib/scrum/json-io.ts",
@@ -60,28 +75,38 @@ ecosystem:       Scrum = [
                    "@/lib/scrum/queries.ts",
                    "@/lib/scrum/schema.ts",
                    "@/lib/scrum/types.ts",
+                   "@/lib/scrum/use-reorderable-list.ts",
+                   "@/lib/scrum/use-view-mode.ts",
+                   "@/lib/scrum/view-mode.ts",
                  ]
 relatedFiles:    ["@/app/(app)/scrum/actions/us.ts",
+                  "@/components/scrum/ScrumSortableView.tsx",
+                  "@/components/scrum/items/UserStoryItem.tsx",
+                  "@/components/scrum/UserStoryKanbanBoard.tsx",
                   "@/lib/scrum/schema.ts",
-                  "@/lib/scrum/types.ts",
-                  "@/components/scrum/JsonEditor.tsx"]
+                  "@/lib/scrum/types.ts"]
 imports:         ["react", "next/navigation", "lucide-react",
                   "@/app/(app)/scrum/actions/us",
                   "@/lib/scrum/types", "@/lib/scrum/schema",
                   "@/components/scrum/JsonEditor",
+                  "@/components/scrum/ScrumSortableView",
+                  "@/components/scrum/items/UserStoryItem",
+                  "@/components/scrum/UserStoryKanbanBoard",
                   "@/components/ui/button", "@/components/ui/input",
                   "@/components/ui/label", "@/components/ui/card",
                   "@/components/ui/select"]
-exports:         ["UserStoryBoard"]
+exports:         ["UserStoryBoard", "UserStoryBoardProps"]
 useBy:           ["@/app/(app)/scrum/projects/[projectId]/us/page.tsx"]
 
 userStories:     ["*en tant qu'utilisateur je veux gérer les US d'un projet",
+                  "*en tant qu'utilisateur je veux basculer list/grid/kanban et réordonner par DnD",
                   "*en tant qu'utilisateur je veux ajouter des US en collant un JSON simplifié"]
 status:          wip
 pathChecked:     ✔true
 metaDataChecked: ✔true
-scriptChecked:   ✔true
+scriptChecked:   ✘false
 */
+
 "use client";
 
 import * as React from "react";
@@ -91,13 +116,17 @@ import {
   addUserStory,
   updateUserStory,
   removeUserStory,
+  reorderUserStories,
 } from "@/app/(app)/scrum/actions/us";
-import type { Epic, Sprint, UserStory } from "@/lib/scrum/types";
+import type { Epic, Sprint, UserStory, ViewMode } from "@/lib/scrum/types";
 import {
   userStoryImportArraySchema,
   type UserStoryImport,
 } from "@/lib/scrum/schema";
 import { JsonEditor } from "@/components/scrum/JsonEditor";
+import { ScrumSortableView } from "@/components/scrum/ScrumSortableView";
+import { UserStoryItem } from "@/components/scrum/items/UserStoryItem";
+import { UserStoryKanbanBoard } from "@/components/scrum/UserStoryKanbanBoard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -108,12 +137,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 const PRIORITY_OPTIONS = [
   { value: "LOWEST", label: "Très basse" },
@@ -129,11 +153,15 @@ const STATUS_OPTIONS = [
   { value: "DONE", label: "Terminé" },
 ] as const;
 
-type UserStoryBoardProps = {
+export type UserStoryBoardProps = {
   scrumId: string;
   initialUserStories: UserStory[];
   epics: Epic[];
   sprints: Sprint[];
+  mode: ViewMode;
+  onViewModePersist: (
+    next: ViewMode,
+  ) => Promise<{ ok: boolean; error?: string }>;
 };
 
 export function UserStoryBoard({
@@ -141,10 +169,10 @@ export function UserStoryBoard({
   initialUserStories,
   epics,
   sprints,
+  mode,
+  onViewModePersist,
 }: UserStoryBoardProps) {
   const router = useRouter();
-  const [stories, setStories] =
-    React.useState<UserStory[]>(initialUserStories);
   const [pending, setPending] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
@@ -157,8 +185,7 @@ export function UserStoryBoard({
   const [newPoints, setNewPoints] = React.useState("");
   const [newPriority, setNewPriority] =
     React.useState<UserStory["priority"]>("MEDIUM");
-  const [newStatus, setNewStatus] =
-    React.useState<UserStory["status"]>("TODO");
+  const [newStatus, setNewStatus] = React.useState<UserStory["status"]>("TODO");
 
   const [editingId, setEditingId] = React.useState<string | null>(null);
   const [editTitle, setEditTitle] = React.useState("");
@@ -172,8 +199,6 @@ export function UserStoryBoard({
     React.useState<UserStory["priority"]>("MEDIUM");
   const [editStatus, setEditStatus] =
     React.useState<UserStory["status"]>("TODO");
-
-  React.useEffect(() => setStories(initialUserStories), [initialUserStories]);
 
   const run = async (fn: () => Promise<{ ok: boolean; error?: string }>) => {
     setPending(true);
@@ -293,7 +318,7 @@ export function UserStoryBoard({
     try {
       for (const item of list) {
         const exists = item.id
-          ? stories.some((s) => s.id === item.id)
+          ? initialUserStories.some((s) => s.id === item.id)
           : false;
         if (exists && item.id) {
           await updateUserStory({
@@ -465,9 +490,7 @@ export function UserStoryBoard({
                 <Label>Statut</Label>
                 <Select
                   value={newStatus}
-                  onValueChange={(v) =>
-                    setNewStatus(v as UserStory["status"])
-                  }
+                  onValueChange={(v) => setNewStatus(v as UserStory["status"])}
                 >
                   <SelectTrigger>
                     <SelectValue />
@@ -500,189 +523,167 @@ export function UserStoryBoard({
         </CardContent>
       </Card>
 
-      <div className="flex flex-col gap-2">
-        {stories.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            Aucune user story pour l&apos;instant.
-          </p>
-        ) : (
-          stories
-            .slice()
-            .sort((a, b) => a.position - b.position)
-            .map((us) => (
-              <Card key={us.id}>
-                <CardContent className="flex flex-col gap-2 p-3">
-                  {editingId === us.id ? (
-                    <div className="flex flex-col gap-2">
-                      <Input
-                        value={editTitle}
-                        onChange={(e) => setEditTitle(e.target.value)}
-                        disabled={pending}
-                      />
-                      <Input
-                        value={editAsA}
-                        onChange={(e) => setEditAsA(e.target.value)}
-                        disabled={pending}
-                      />
-                      <Input
-                        value={editIWant}
-                        onChange={(e) => setEditIWant(e.target.value)}
-                        disabled={pending}
-                      />
-                      <Input
-                        value={editSoThat}
-                        onChange={(e) => setEditSoThat(e.target.value)}
-                        disabled={pending}
-                      />
-                      <div className="grid grid-cols-2 gap-2">
-                        <Select
-                          value={editEpicId}
-                          onValueChange={(v) =>
-                            setEditEpicId(v ?? "__none__")
-                          }
-                        >
-                          <SelectTrigger>
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="__none__">Aucun</SelectItem>
-                            {epics.map((e) => (
-                              <SelectItem key={e.id} value={e.id}>
-                                {e.title}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                        <Select
-                          value={editSprintId}
-                          onValueChange={(v) =>
-                            setEditSprintId(v ?? "__none__")
-                          }
-                        >
-                          <SelectTrigger>
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="__none__">Aucun</SelectItem>
-                            {sprints.map((s) => (
-                              <SelectItem key={s.id} value={s.id}>
-                                {s.name}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </div>
-                      <div className="grid grid-cols-3 gap-2">
-                        <Input
-                          type="number"
-                          min={0}
-                          value={editPoints}
-                          onChange={(e) => setEditPoints(e.target.value)}
-                          disabled={pending}
-                        />
-                        <Select
-                          value={editPriority}
-                          onValueChange={(v) =>
-                            setEditPriority(v as UserStory["priority"])
-                          }
-                        >
-                          <SelectTrigger>
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {PRIORITY_OPTIONS.map((o) => (
-                              <SelectItem key={o.value} value={o.value}>
-                                {o.label}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                        <Select
-                          value={editStatus}
-                          onValueChange={(v) =>
-                            setEditStatus(v as UserStory["status"])
-                          }
-                        >
-                          <SelectTrigger>
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {STATUS_OPTIONS.map((o) => (
-                              <SelectItem key={o.value} value={o.value}>
-                                {o.label}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </div>
-                      <div className="flex gap-2">
-                        <Button
-                          size="xs"
-                          onClick={() => handleUpdate(us.id)}
-                          disabled={pending}
-                        >
-                          <Check className="size-3" aria-hidden />
-                          Enregistrer
-                        </Button>
-                        <Button
-                          size="xs"
-                          variant="outline"
-                          onClick={cancelEdit}
-                          disabled={pending}
-                        >
-                          <X className="size-3" aria-hidden />
-                          Annuler
-                        </Button>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex flex-col gap-0.5">
-                        <span className="text-sm font-medium">{us.title}</span>
-                        <span className="text-xs text-muted-foreground">
-                          En tant que {us.asA}, je veux {us.iWant} afin de{" "}
-                          {us.soThat}
-                        </span>
-                        <span className="text-[11px] text-muted-foreground">
-                          {us.priority} · {us.status}
-                          {us.storyPoints != null
-                            ? ` · ${us.storyPoints} pts`
-                            : ""}
-                        </span>
-                      </div>
-                      <div className="flex gap-1">
-                        <Button
-                          size="icon-xs"
-                          variant="ghost"
-                          onClick={() => startEdit(us)}
-                          disabled={pending}
-                          aria-label="Éditer"
-                        >
-                          <Pencil className="size-3" aria-hidden />
-                        </Button>
-                        <Button
-                          size="icon-xs"
-                          variant="ghost"
-                          onClick={() => handleRemove(us.id)}
-                          disabled={pending}
-                          aria-label="Supprimer"
-                        >
-                          <Trash2 className="size-3" aria-hidden />
-                        </Button>
-                      </div>
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-            ))
-        )}
-      </div>
+      <ScrumSortableView
+        items={initialUserStories}
+        initialMode={mode}
+        allowKanban
+        renderKanban={(items) => <UserStoryKanbanBoard userStories={items} />}
+        onReorder={async (ids) => {
+          const r = await reorderUserStories(scrumId, ids);
+          return r.ok ? { ok: true } : { ok: false, error: r.error };
+        }}
+        onViewModePersist={onViewModePersist}
+        renderItem={(us) =>
+          editingId === us.id ? (
+            <div className="flex flex-col gap-2">
+              <Input
+                value={editTitle}
+                onChange={(e) => setEditTitle(e.target.value)}
+                disabled={pending}
+              />
+              <Input
+                value={editAsA}
+                onChange={(e) => setEditAsA(e.target.value)}
+                disabled={pending}
+              />
+              <Input
+                value={editIWant}
+                onChange={(e) => setEditIWant(e.target.value)}
+                disabled={pending}
+              />
+              <Input
+                value={editSoThat}
+                onChange={(e) => setEditSoThat(e.target.value)}
+                disabled={pending}
+              />
+              <div className="grid grid-cols-2 gap-2">
+                <Select
+                  value={editEpicId}
+                  onValueChange={(v) => setEditEpicId(v ?? "__none__")}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">Aucun</SelectItem>
+                    {epics.map((e) => (
+                      <SelectItem key={e.id} value={e.id}>
+                        {e.title}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Select
+                  value={editSprintId}
+                  onValueChange={(v) => setEditSprintId(v ?? "__none__")}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">Aucun</SelectItem>
+                    {sprints.map((s) => (
+                      <SelectItem key={s.id} value={s.id}>
+                        {s.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <Input
+                  type="number"
+                  min={0}
+                  value={editPoints}
+                  onChange={(e) => setEditPoints(e.target.value)}
+                  disabled={pending}
+                />
+                <Select
+                  value={editPriority}
+                  onValueChange={(v) =>
+                    setEditPriority(v as UserStory["priority"])
+                  }
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {PRIORITY_OPTIONS.map((o) => (
+                      <SelectItem key={o.value} value={o.value}>
+                        {o.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Select
+                  value={editStatus}
+                  onValueChange={(v) => setEditStatus(v as UserStory["status"])}
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {STATUS_OPTIONS.map((o) => (
+                      <SelectItem key={o.value} value={o.value}>
+                        {o.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex gap-2">
+                <Button
+                  size="xs"
+                  onClick={() => handleUpdate(us.id)}
+                  disabled={pending}
+                >
+                  <Check className="size-3" aria-hidden />
+                  Enregistrer
+                </Button>
+                <Button
+                  size="xs"
+                  variant="outline"
+                  onClick={cancelEdit}
+                  disabled={pending}
+                >
+                  <X className="size-3" aria-hidden />
+                  Annuler
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex items-start justify-between gap-2">
+              <UserStoryItem userStory={us} />
+              <div className="flex gap-1">
+                <Button
+                  size="icon-xs"
+                  variant="ghost"
+                  onClick={() => startEdit(us)}
+                  disabled={pending}
+                  aria-label="Éditer"
+                >
+                  <Pencil className="size-3" aria-hidden />
+                </Button>
+                <Button
+                  size="icon-xs"
+                  variant="ghost"
+                  onClick={() => handleRemove(us.id)}
+                  disabled={pending}
+                  aria-label="Supprimer"
+                >
+                  <Trash2 className="size-3" aria-hidden />
+                </Button>
+              </div>
+            </div>
+          )
+        }
+      />
 
       <JsonEditor<UserStoryImport[]>
+        key={JSON.stringify(initialUserStories)}
         label="Coller un JSON pour ajouter/modifier des US (id/position optionnels)"
-        value={stories}
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        schema={userStoryImportArraySchema as any}
+        value={initialUserStories}
+        schema={userStoryImportArraySchema as never}
         onApply={handleJsonApply}
         disabled={pending}
       />

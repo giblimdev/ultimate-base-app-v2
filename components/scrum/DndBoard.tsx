@@ -17,7 +17,7 @@ role:            Board DnD réutilisable pour les 3 flux Scrum (Tasks → US,
                  colonne, gère le drag visuel (opacité, curseur) et les
                  erreurs. Après chaque move/reorder réussi, appelle
                  router.refresh() pour recharger les données serveur.
-
+ 
 flow:            DndBoard({ items, columns, onMove, onReorder }) →
                  DndContext (PointerSensor + KeyboardSensor) → pour
                  chaque colonne : SortableColumn (useDroppable +
@@ -101,12 +101,7 @@ import {
   arrayMove,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 export type DndItem = {
   id: string;
@@ -197,11 +192,7 @@ function SortableColumn({
             </p>
           ) : (
             items.map((item) => (
-              <SortableItem
-                key={item.id}
-                item={item}
-                disabled={disabled}
-              />
+              <SortableItem key={item.id} item={item} disabled={disabled} />
             ))
           )}
         </SortableContext>

@@ -2,23 +2,30 @@
 path :           app/(app)/scrum/projects/[projectId]/edit/page.tsx
 tag :            ["scrum", "projects", "edit", "page", "server", "crud"]
 projectId:       <UltimateBaseApp>
-type:            page
+type :           page
 generic:         false
 
 role:            Page d'édition d'un projet Scrum. Server Component
                  wrapper avec <Suspense> (requis par Next.js 16 +
                  cacheComponents pour les routes dynamiques). Le composant
                  enfant EditProjectContent charge l'arbre via
-                 loadScrumTree, rend ProjectForm (client, RHF+Zod) avec
-                 initial = project et onSubmit = updateProjectAction.
+                 loadScrumTree, puis rend ProjectForm (Client Component)
+                 en lui passant directement une Server Action inline
+                 (handleUpdate, marquée "use server") qui appelle
+                 updateProject puis redirect. Corrige l'erreur « Event
+                 handlers cannot be passed to Client Component props » :
+                 aucun wrapper de fonction n'est défini côté serveur —
+                 seule une Server Action traverse la frontière. Aucun
+                 fichier annexe (edit-project-form.tsx) n'est nécessaire.
                  Si l'arbre est absent, notFound().
 
 flow:            EditProjectPage({ params }) → <Suspense fallback> →
-                 EditProjectContent(params) → await params → loadScrumTree
-                 → notFound si null → header + ProjectForm initial={
-                 project } onSubmit={updateProjectAction.bind(null,
-                 projectId)} → updateProjectAction → updateProject →
-                 redirect(`/scrum/projects/${projectId}`).
+                 EditProjectContent(params) → await params →
+                 loadScrumTree → notFound si null → header +
+                 <ProjectForm initial={project} onSubmit={handleUpdate}
+                 submitLabel="Enregistrer" /> → handleUpdate (Server
+                 Action inline) → updateProject({ scrumId, patch: data })
+                 → redirect(`/scrum/projects/${projectId}`).
 
 ecosystem:       Scrum = [
                    "@/app/(app)/scrum/actions/epic.ts",
@@ -60,12 +67,12 @@ ecosystem:       Scrum = [
 relatedFiles:    ["@/lib/scrum/queries.ts",
                   "@/components/scrum/ProjectForm.tsx",
                   "@/app/(app)/scrum/actions/project.ts",
-                  "@/app/(app)/scrum/projects/[projectId]/page.tsx",
-                  "@/app/(app)/scrum/projects/[projectId]/project-detail-content.tsx"]
+                  "@/lib/scrum/schema.ts",
+                  "@/app/(app)/scrum/projects/[projectId]/page.tsx"]
 imports:         ["react", "next/navigation", "next/link", "lucide-react",
                   "@/lib/scrum/queries",
-                  "@/components/scrum/ProjectForm",
                   "@/app/(app)/scrum/actions/project",
+                  "@/components/scrum/ProjectForm",
                   "@/lib/scrum/schema",
                   "@/components/ui/button"]
 exports:         ["default"]
@@ -75,15 +82,15 @@ userStories:     ["*en tant qu'utilisateur je veux éditer les infos d'un projet
 status:          wip
 pathChecked:     ✔true
 metaDataChecked: ✔true
-scriptChecked:   ✔true
+scriptChecked:   ✘false
 */
 import { Suspense } from "react";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { loadScrumTree } from "@/lib/scrum/queries";
+import { updateProject } from "@/app/(app)/scrum/actions/project";
 import { ProjectForm } from "@/components/scrum/ProjectForm";
-import { updateProjectAction } from "@/app/(app)/scrum/actions/project";
 import type { CreateProjectInput } from "@/lib/scrum/schema";
 import { Button } from "@/components/ui/button";
 
@@ -98,9 +105,14 @@ async function EditProjectContent({
 
   const project = tree.project;
 
-  const handleSubmit = async (data: CreateProjectInput) => {
-    await updateProjectAction({ scrumId: projectId, data });
-  };
+  // Server Action inline : autorisée à traverser la frontière serveur/client.
+  // Appelée depuis ProjectForm (Client Component) au submit du formulaire.
+  // Fait l'update puis redirige vers la page hub du projet.
+  async function handleUpdate(data: CreateProjectInput) {
+    "use server";
+    await updateProject({ scrumId: projectId, patch: data });
+    redirect(`/scrum/projects/${projectId}`);
+  }
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-8">
@@ -122,9 +134,10 @@ async function EditProjectContent({
           Modifier les informations du projet.
         </p>
       </header>
+
       <ProjectForm
         initial={project}
-        onSubmit={handleSubmit}
+        onSubmit={handleUpdate}
         submitLabel="Enregistrer"
       />
     </div>
@@ -148,31 +161,3 @@ export default function EditProjectPage({
     </Suspense>
   );
 }
-
-/*
-
-## Error Type
-Runtime Error
-
-## Error Message
-Event handlers cannot be passed to Client Component props.
-  <... initial={{...}} onSubmit={function handleSubmit} submitLabel=...>
-                                ^^^^^^^^^^^^^^^^^^^^^^^
-If you need interactivity, consider converting part of this to a Client Component.
-
-
-    at EditProjectPage (app\(app)\scrum\projects\[projectId]\edit\page.tsx:147:7)
-
-## Code Frame
-  145 |       }
-  146 |     >
-> 147 |       <EditProjectContent params={params} />
-      |       ^
-  148 |     </Suspense>
-  149 |   );
-  150 | }
-
-Next.js version: 16.4.5 (Turbopack)
-
-
-*/

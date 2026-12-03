@@ -717,7 +717,7 @@ model Project {
 
   id           String  @id @default(cuid())
   workspaceId  String
-  displayOrder Int
+  displayOrder Int     @default(0)
   key          String
   name         String
   slug         String

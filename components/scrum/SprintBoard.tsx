@@ -1,25 +1,37 @@
 /*
 path :           components/scrum/SprintBoard.tsx
-tag :            ["scrum", "sprint", "board", "crud", "client", "json"]
+tag :            ["scrum", "sprint", "board", "crud", "client", "json",
+                  "view-mode", "dnd"]
 projectId:       <UltimateBaseApp>
-type:            component
+type :           component
 generic:         false
 
 role:            Board CRUD des sprints d'un projet Scrum. Composant
-                 client ("use client" justifié par useState/useEffect et
-                 les handlers de formulaire). Formulaire ajout (name,
-                 goal, startDate, endDate, status), édition inline,
-                 suppression, JsonEditor permissif (accepte JSON complet
-                 avec id/position OU JSON simplifié sans id/position).
-                 Appelle addSprint / updateSprint / removeSprint puis
-                 router.refresh().
+                 client. Formulaire ajout, édition inline, suppression,
+                 JsonEditor permissif, toolbar sticky + DnD vertical
+                 (list/grid) via ScrumSortableView branché sur
+                 reorderSprints + persistance du mode via updateViewMode.
+                 Pas de kanban (les sprints n'ont pas de statut de flux
+                 comparable à TODO/DOING/DONE au sens kanban — le statut
+                 PLANNED/ACTIVE/DONE est déjà affiché sur chaque item).
+                 Depuis cette version : plus de state local `sprints` ni
+                 de useEffect de synchronisation (React 19 : setState dans
+                 un effect = render en cascade). Le rendu lit directement
+                 `initialSprints` ; après chaque mutation,
+                 `router.refresh()` remonte le composant avec les
+                 nouvelles props. Conserve intégralement le CRUD et le
+                 JsonEditor existants.
+                 "use client" justifié : handlers, DndContext via
+                 ScrumSortableView.
 
-flow:            SprintBoard({ scrumId, initialSprints }) →
-                 useState(sprints) → formulaire ajout → addSprint →
+flow:            SprintBoard({ scrumId, initialSprints, mode,
+                 onViewModePersist }) → formulaire ajout → addSprint →
+                 router.refresh() (remonte avec nouvelles props) →
+                 ScrumSortableView (items=initialSprints,
+                 renderItem=SprintItem) → DnD → reorderSprints →
                  router.refresh() → édition inline → updateSprint →
                  suppression → removeSprint → JsonEditor → onApply →
-                 boucle add/update (si item.id existe → update, sinon →
-                 add) → router.refresh().
+                 boucle add/update → router.refresh().
 
 ecosystem:       Scrum = [
                    "@/app/(app)/scrum/actions/epic.ts",
@@ -47,9 +59,13 @@ ecosystem:       Scrum = [
                    "@/components/scrum/PersonaBoard.tsx",
                    "@/components/scrum/ProjectForm.tsx",
                    "@/components/scrum/ProjectSummaryCard.tsx",
+                   "@/components/scrum/ScrumSortableView.tsx",
+                   "@/components/scrum/SortableItem.tsx",
                    "@/components/scrum/SprintBoard.tsx",
                    "@/components/scrum/TaskBoard.tsx",
                    "@/components/scrum/UserStoryBoard.tsx",
+                   "@/components/scrum/ViewModeToggle.tsx",
+                   "@/components/scrum/items/SprintItem.tsx",
                    "@/lib/scrum/access.ts",
                    "@/lib/scrum/defaults.ts",
                    "@/lib/scrum/json-io.ts",
@@ -57,28 +73,36 @@ ecosystem:       Scrum = [
                    "@/lib/scrum/queries.ts",
                    "@/lib/scrum/schema.ts",
                    "@/lib/scrum/types.ts",
+                   "@/lib/scrum/use-reorderable-list.ts",
+                   "@/lib/scrum/use-view-mode.ts",
+                   "@/lib/scrum/view-mode.ts",
                  ]
 relatedFiles:    ["@/app/(app)/scrum/actions/sprint.ts",
+                  "@/components/scrum/ScrumSortableView.tsx",
+                  "@/components/scrum/items/SprintItem.tsx",
                   "@/lib/scrum/schema.ts",
-                  "@/lib/scrum/types.ts",
-                  "@/components/scrum/JsonEditor.tsx"]
+                  "@/lib/scrum/types.ts"]
 imports:         ["react", "next/navigation", "lucide-react",
                   "@/app/(app)/scrum/actions/sprint",
                   "@/lib/scrum/types", "@/lib/scrum/schema",
                   "@/components/scrum/JsonEditor",
+                  "@/components/scrum/ScrumSortableView",
+                  "@/components/scrum/items/SprintItem",
                   "@/components/ui/button", "@/components/ui/input",
                   "@/components/ui/label", "@/components/ui/card",
                   "@/components/ui/select", "@/components/ui/textarea"]
-exports:         ["SprintBoard"]
+exports:         ["SprintBoard", "SprintBoardProps"]
 useBy:           ["@/app/(app)/scrum/projects/[projectId]/sprints/page.tsx"]
 
 userStories:     ["*en tant qu'utilisateur je veux gérer les sprints d'un projet",
+                  "*en tant qu'utilisateur je veux basculer list/grid et réordonner par DnD",
                   "*en tant qu'utilisateur je veux ajouter des sprints en collant un JSON simplifié"]
 status:          wip
 pathChecked:     ✔true
 metaDataChecked: ✔true
-scriptChecked:   ✔true
+scriptChecked:   ✘false
 */
+
 "use client";
 
 import * as React from "react";
@@ -88,13 +112,13 @@ import {
   addSprint,
   updateSprint,
   removeSprint,
+  reorderSprints,
 } from "@/app/(app)/scrum/actions/sprint";
-import type { Sprint } from "@/lib/scrum/types";
-import {
-  sprintImportArraySchema,
-  type SprintImport,
-} from "@/lib/scrum/schema";
+import type { Sprint, ViewMode } from "@/lib/scrum/types";
+import { sprintImportArraySchema, type SprintImport } from "@/lib/scrum/schema";
 import { JsonEditor } from "@/components/scrum/JsonEditor";
+import { ScrumSortableView } from "@/components/scrum/ScrumSortableView";
+import { SprintItem } from "@/components/scrum/items/SprintItem";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -106,12 +130,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 const STATUS_OPTIONS = [
   { value: "PLANNED", label: "Planifié" },
@@ -119,14 +138,22 @@ const STATUS_OPTIONS = [
   { value: "DONE", label: "Terminé" },
 ] as const;
 
-type SprintBoardProps = {
+export type SprintBoardProps = {
   scrumId: string;
   initialSprints: Sprint[];
+  mode: ViewMode;
+  onViewModePersist: (
+    next: ViewMode,
+  ) => Promise<{ ok: boolean; error?: string }>;
 };
 
-export function SprintBoard({ scrumId, initialSprints }: SprintBoardProps) {
+export function SprintBoard({
+  scrumId,
+  initialSprints,
+  mode,
+  onViewModePersist,
+}: SprintBoardProps) {
   const router = useRouter();
-  const [sprints, setSprints] = React.useState<Sprint[]>(initialSprints);
   const [pending, setPending] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
@@ -134,8 +161,7 @@ export function SprintBoard({ scrumId, initialSprints }: SprintBoardProps) {
   const [newGoal, setNewGoal] = React.useState("");
   const [newStart, setNewStart] = React.useState("");
   const [newEnd, setNewEnd] = React.useState("");
-  const [newStatus, setNewStatus] =
-    React.useState<Sprint["status"]>("PLANNED");
+  const [newStatus, setNewStatus] = React.useState<Sprint["status"]>("PLANNED");
 
   const [editingId, setEditingId] = React.useState<string | null>(null);
   const [editName, setEditName] = React.useState("");
@@ -144,8 +170,6 @@ export function SprintBoard({ scrumId, initialSprints }: SprintBoardProps) {
   const [editEnd, setEditEnd] = React.useState("");
   const [editStatus, setEditStatus] =
     React.useState<Sprint["status"]>("PLANNED");
-
-  React.useEffect(() => setSprints(initialSprints), [initialSprints]);
 
   const run = async (fn: () => Promise<{ ok: boolean; error?: string }>) => {
     setPending(true);
@@ -233,7 +257,7 @@ export function SprintBoard({ scrumId, initialSprints }: SprintBoardProps) {
     try {
       for (const item of list) {
         const exists = item.id
-          ? sprints.some((s) => s.id === item.id)
+          ? initialSprints.some((s) => s.id === item.id)
           : false;
         if (exists && item.id) {
           await updateSprint({
@@ -353,132 +377,110 @@ export function SprintBoard({ scrumId, initialSprints }: SprintBoardProps) {
         </CardContent>
       </Card>
 
-      <div className="flex flex-col gap-2">
-        {sprints.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            Aucun sprint pour l&apos;instant.
-          </p>
-        ) : (
-          sprints
-            .slice()
-            .sort((a, b) => a.position - b.position)
-            .map((sprint) => (
-              <Card key={sprint.id}>
-                <CardContent className="flex flex-col gap-2 p-3">
-                  {editingId === sprint.id ? (
-                    <div className="flex flex-col gap-2">
-                      <Input
-                        value={editName}
-                        onChange={(e) => setEditName(e.target.value)}
-                        disabled={pending}
-                      />
-                      <Textarea
-                        value={editGoal}
-                        onChange={(e) => setEditGoal(e.target.value)}
-                        rows={2}
-                        disabled={pending}
-                      />
-                      <div className="grid grid-cols-2 gap-2">
-                        <Input
-                          type="date"
-                          value={editStart}
-                          onChange={(e) => setEditStart(e.target.value)}
-                          disabled={pending}
-                        />
-                        <Input
-                          type="date"
-                          value={editEnd}
-                          onChange={(e) => setEditEnd(e.target.value)}
-                          disabled={pending}
-                        />
-                      </div>
-                      <Select
-                        value={editStatus}
-                        onValueChange={(v) =>
-                          setEditStatus(v as Sprint["status"])
-                        }
-                      >
-                        <SelectTrigger>
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {STATUS_OPTIONS.map((o) => (
-                            <SelectItem key={o.value} value={o.value}>
-                              {o.label}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      <div className="flex gap-2">
-                        <Button
-                          size="xs"
-                          onClick={() => handleUpdate(sprint.id)}
-                          disabled={pending}
-                        >
-                          <Check className="size-3" aria-hidden />
-                          Enregistrer
-                        </Button>
-                        <Button
-                          size="xs"
-                          variant="outline"
-                          onClick={cancelEdit}
-                          disabled={pending}
-                        >
-                          <X className="size-3" aria-hidden />
-                          Annuler
-                        </Button>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex flex-col gap-0.5">
-                        <span className="text-sm font-medium">
-                          {sprint.name}
-                        </span>
-                        {sprint.goal && (
-                          <span className="text-xs text-muted-foreground">
-                            {sprint.goal}
-                          </span>
-                        )}
-                        <span className="text-[11px] text-muted-foreground">
-                          {sprint.status}
-                          {sprint.startDate ? ` · ${sprint.startDate}` : ""}
-                          {sprint.endDate ? ` → ${sprint.endDate}` : ""}
-                        </span>
-                      </div>
-                      <div className="flex gap-1">
-                        <Button
-                          size="icon-xs"
-                          variant="ghost"
-                          onClick={() => startEdit(sprint)}
-                          disabled={pending}
-                          aria-label="Éditer"
-                        >
-                          <Pencil className="size-3" aria-hidden />
-                        </Button>
-                        <Button
-                          size="icon-xs"
-                          variant="ghost"
-                          onClick={() => handleRemove(sprint.id)}
-                          disabled={pending}
-                          aria-label="Supprimer"
-                        >
-                          <Trash2 className="size-3" aria-hidden />
-                        </Button>
-                      </div>
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-            ))
-        )}
-      </div>
+      <ScrumSortableView
+        items={initialSprints}
+        initialMode={mode}
+        onReorder={async (ids) => {
+          const r = await reorderSprints(scrumId, ids);
+          return r.ok ? { ok: true } : { ok: false, error: r.error };
+        }}
+        onViewModePersist={onViewModePersist}
+        renderItem={(sprint) =>
+          editingId === sprint.id ? (
+            <div className="flex flex-col gap-2">
+              <Input
+                value={editName}
+                onChange={(e) => setEditName(e.target.value)}
+                disabled={pending}
+              />
+              <Textarea
+                value={editGoal}
+                onChange={(e) => setEditGoal(e.target.value)}
+                rows={2}
+                disabled={pending}
+              />
+              <div className="grid grid-cols-2 gap-2">
+                <Input
+                  type="date"
+                  value={editStart}
+                  onChange={(e) => setEditStart(e.target.value)}
+                  disabled={pending}
+                />
+                <Input
+                  type="date"
+                  value={editEnd}
+                  onChange={(e) => setEditEnd(e.target.value)}
+                  disabled={pending}
+                />
+              </div>
+              <Select
+                value={editStatus}
+                onValueChange={(v) => setEditStatus(v as Sprint["status"])}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {STATUS_OPTIONS.map((o) => (
+                    <SelectItem key={o.value} value={o.value}>
+                      {o.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <div className="flex gap-2">
+                <Button
+                  size="xs"
+                  onClick={() => handleUpdate(sprint.id)}
+                  disabled={pending}
+                >
+                  <Check className="size-3" aria-hidden />
+                  Enregistrer
+                </Button>
+                <Button
+                  size="xs"
+                  variant="outline"
+                  onClick={cancelEdit}
+                  disabled={pending}
+                >
+                  <X className="size-3" aria-hidden />
+                  Annuler
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex items-start justify-between gap-2">
+              <SprintItem sprint={sprint} />
+              <div className="flex gap-1">
+                <Button
+                  size="icon-xs"
+                  variant="ghost"
+                  onClick={() => startEdit(sprint)}
+                  disabled={pending}
+                  aria-label="Éditer"
+                >
+                  <Pencil className="size-3" aria-hidden />
+                </Button>
+                <Button
+                  size="icon-xs"
+                  variant="ghost"
+                  onClick={() => handleRemove(sprint.id)}
+                  disabled={pending}
+                  aria-label="Supprimer"
+                >
+                  <Trash2 className="size-3" aria-hidden />
+                </Button>
+              </div>
+            </div>
+          )
+        }
+      />
 
       <JsonEditor<SprintImport[]>
+        key={JSON.stringify(initialSprints)}
         label="Coller un JSON pour ajouter/modifier des sprints (id/position optionnels)"
-        value={sprints}
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        schema={sprintImportArraySchema as any}
+        value={initialSprints}
+        schema={sprintImportArraySchema as never}
         onApply={handleJsonApply}
         disabled={pending}
       />

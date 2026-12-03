@@ -1,24 +1,36 @@
 /*
 path :           components/scrum/FeatureBoard.tsx
-tag :            ["scrum", "feature", "board", "crud", "client", "json"]
+tag :            ["scrum", "feature", "board", "crud", "client", "json",
+                  "view-mode", "dnd", "colors"]
 projectId:       <UltimateBaseApp>
-type:            component
+type :           component
 generic:         false
 
 role:            Board CRUD des features d'un projet Scrum. Composant
-                 client ("use client" justifié par useState/useEffect et
-                 les handlers de formulaire). Formulaire ajout (name,
-                 description), édition inline, suppression, JsonEditor
-                 permissif (accepte JSON complet avec id/position OU JSON
-                 simplifié sans id/position). Appelle addFeature /
-                 updateFeature / removeFeature puis router.refresh().
+                 client. Formulaire ajout, édition inline, suppression,
+                 JsonEditor permissif, toolbar sticky (ViewModeToggle +
+                 actions), DnD vertical (list/grid) via ScrumSortableView
+                 branché sur reorderFeatures, persistance du mode via
+                 updateViewMode. Palette blue (icône du formulaire,
+                 bordure du formulaire, barre d'accent gauche sur chaque
+                 item). Depuis cette version : plus de state local
+                 `features` ni de useEffect de synchronisation (React 19 :
+                 setState dans un effect = render en cascade). Le rendu
+                 lit directement `initialFeatures` ; après chaque
+                 mutation, `router.refresh()` remonte le composant avec
+                 les nouvelles props. Conserve intégralement le CRUD et
+                 le JsonEditor existants.
+                 "use client" justifié : handlers, DndContext via
+                 ScrumSortableView.
 
-flow:            FeatureBoard({ scrumId, initialFeatures }) →
-                 useState(features) → formulaire ajout → addFeature →
+flow:            FeatureBoard({ scrumId, initialFeatures, mode,
+                 onViewModePersist }) → formulaire ajout → addFeature →
+                 router.refresh() (remonte avec nouvelles props) →
+                 ScrumSortableView (items=initialFeatures,
+                 renderItem=FeatureItem) → DnD → reorderFeatures →
                  router.refresh() → édition inline → updateFeature →
                  suppression → removeFeature → JsonEditor → onApply →
-                 boucle add/update (si item.id existe → update, sinon →
-                 add) → router.refresh().
+                 boucle add/update → router.refresh().
 
 ecosystem:       Scrum = [
                    "@/app/(app)/scrum/actions/epic.ts",
@@ -46,37 +58,50 @@ ecosystem:       Scrum = [
                    "@/components/scrum/PersonaBoard.tsx",
                    "@/components/scrum/ProjectForm.tsx",
                    "@/components/scrum/ProjectSummaryCard.tsx",
+                   "@/components/scrum/ScrumSortableView.tsx",
+                   "@/components/scrum/SortableItem.tsx",
                    "@/components/scrum/SprintBoard.tsx",
                    "@/components/scrum/TaskBoard.tsx",
                    "@/components/scrum/UserStoryBoard.tsx",
+                   "@/components/scrum/ViewModeToggle.tsx",
+                   "@/components/scrum/items/FeatureItem.tsx",
                    "@/lib/scrum/access.ts",
+                   "@/lib/scrum/badge-colors.ts",
                    "@/lib/scrum/defaults.ts",
                    "@/lib/scrum/json-io.ts",
                    "@/lib/scrum/mutations.ts",
                    "@/lib/scrum/queries.ts",
                    "@/lib/scrum/schema.ts",
                    "@/lib/scrum/types.ts",
+                   "@/lib/scrum/use-reorderable-list.ts",
+                   "@/lib/scrum/use-view-mode.ts",
+                   "@/lib/scrum/view-mode.ts",
                  ]
 relatedFiles:    ["@/app/(app)/scrum/actions/feature.ts",
-                  "@/lib/scrum/schema.ts",
-                  "@/lib/scrum/types.ts",
-                  "@/components/scrum/JsonEditor.tsx"]
+                  "@/components/scrum/ScrumSortableView.tsx",
+                  "@/components/scrum/items/FeatureItem.tsx",
+                  "@/lib/scrum/types.ts"]
 imports:         ["react", "next/navigation", "lucide-react",
                   "@/app/(app)/scrum/actions/feature",
                   "@/lib/scrum/types", "@/lib/scrum/schema",
                   "@/components/scrum/JsonEditor",
+                  "@/components/scrum/ScrumSortableView",
+                  "@/components/scrum/items/FeatureItem",
                   "@/components/ui/button", "@/components/ui/input",
-                  "@/components/ui/label", "@/components/ui/card"]
-exports:         ["FeatureBoard"]
+                  "@/components/ui/label", "@/components/ui/card",
+                  "@/lib/utils"]
+exports:         ["FeatureBoard", "FeatureBoardProps"]
 useBy:           ["@/app/(app)/scrum/projects/[projectId]/features/page.tsx"]
 
 userStories:     ["*en tant qu'utilisateur je veux gérer les features d'un projet",
-                  "*en tant qu'utilisateur je veux ajouter des features en collant un JSON simplifié"]
+                  "*en tant qu'utilisateur je veux basculer list/grid et réordonner par DnD",
+                  "*en tant qu'utilisateur je veux un board coloré cohérent avec le hub"]
 status:          wip
 pathChecked:     ✔true
 metaDataChecked: ✔true
-scriptChecked:   ✔true
+scriptChecked:   ✘false
 */
+
 "use client";
 
 import * as React from "react";
@@ -86,31 +111,37 @@ import {
   addFeature,
   updateFeature,
   removeFeature,
+  reorderFeatures,
 } from "@/app/(app)/scrum/actions/feature";
-import type { Feature } from "@/lib/scrum/types";
+import type { Feature, ViewMode } from "@/lib/scrum/types";
 import {
   featureImportArraySchema,
   type FeatureImport,
 } from "@/lib/scrum/schema";
 import { JsonEditor } from "@/components/scrum/JsonEditor";
+import { ScrumSortableView } from "@/components/scrum/ScrumSortableView";
+import { FeatureItem } from "@/components/scrum/items/FeatureItem";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
-type FeatureBoardProps = {
+export type FeatureBoardProps = {
   scrumId: string;
   initialFeatures: Feature[];
+  mode: ViewMode;
+  onViewModePersist: (
+    next: ViewMode,
+  ) => Promise<{ ok: boolean; error?: string }>;
 };
 
-export function FeatureBoard({ scrumId, initialFeatures }: FeatureBoardProps) {
+export function FeatureBoard({
+  scrumId,
+  initialFeatures,
+  mode,
+  onViewModePersist,
+}: FeatureBoardProps) {
   const router = useRouter();
-  const [features, setFeatures] = React.useState<Feature[]>(initialFeatures);
   const [pending, setPending] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
@@ -120,10 +151,6 @@ export function FeatureBoard({ scrumId, initialFeatures }: FeatureBoardProps) {
   const [editingId, setEditingId] = React.useState<string | null>(null);
   const [editName, setEditName] = React.useState("");
   const [editDescription, setEditDescription] = React.useState("");
-
-  React.useEffect(() => {
-    setFeatures(initialFeatures);
-  }, [initialFeatures]);
 
   const run = async (fn: () => Promise<{ ok: boolean; error?: string }>) => {
     setPending(true);
@@ -196,7 +223,7 @@ export function FeatureBoard({ scrumId, initialFeatures }: FeatureBoardProps) {
     try {
       for (const item of list) {
         const exists = item.id
-          ? features.some((f) => f.id === item.id)
+          ? initialFeatures.some((f) => f.id === item.id)
           : false;
         if (exists && item.id) {
           await updateFeature({
@@ -222,14 +249,19 @@ export function FeatureBoard({ scrumId, initialFeatures }: FeatureBoardProps) {
   return (
     <div className="flex flex-col gap-6">
       {error && (
-        <div className="rounded-md border border-destructive/40 bg-destructive/5 p-2 text-xs text-destructive">
+        <div className="rounded-md border border-rose-500/40 bg-rose-500/5 p-2 text-xs text-rose-700 dark:text-rose-400">
           {error}
         </div>
       )}
 
-      <Card>
+      <Card className="border-blue-500/20 bg-blue-500/[0.02]">
         <CardHeader>
-          <CardTitle className="text-sm">Ajouter une feature</CardTitle>
+          <CardTitle className="flex items-center gap-2 text-sm">
+            <span className="flex size-6 items-center justify-center rounded-md bg-blue-500/10 text-blue-600 dark:text-blue-400">
+              <Plus className="size-3.5" aria-hidden />
+            </span>
+            Ajouter une feature
+          </CardTitle>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleAdd} className="flex flex-col gap-3">
@@ -241,6 +273,7 @@ export function FeatureBoard({ scrumId, initialFeatures }: FeatureBoardProps) {
                 onChange={(e) => setNewName(e.target.value)}
                 placeholder="Nom de la feature"
                 disabled={pending}
+                className="focus-visible:border-blue-500/50 focus-visible:ring-blue-500/30"
               />
             </div>
             <div className="flex flex-col gap-1.5">
@@ -251,12 +284,14 @@ export function FeatureBoard({ scrumId, initialFeatures }: FeatureBoardProps) {
                 onChange={(e) => setNewDescription(e.target.value)}
                 placeholder="Description (optionnel)"
                 disabled={pending}
+                className="focus-visible:border-blue-500/50 focus-visible:ring-blue-500/30"
               />
             </div>
             <Button
               type="submit"
               size="sm"
               disabled={pending || !newName.trim()}
+              className="w-fit bg-blue-600 text-white hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600"
             >
               <Plus className="size-4" aria-hidden />
               Ajouter
@@ -265,96 +300,92 @@ export function FeatureBoard({ scrumId, initialFeatures }: FeatureBoardProps) {
         </CardContent>
       </Card>
 
-      <div className="flex flex-col gap-2">
-        {features.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            Aucune feature pour l&apos;instant.
-          </p>
-        ) : (
-          features
-            .slice()
-            .sort((a, b) => a.position - b.position)
-            .map((feature) => (
-              <Card key={feature.id}>
-                <CardContent className="flex flex-col gap-2 p-3">
-                  {editingId === feature.id ? (
-                    <div className="flex flex-col gap-2">
-                      <Input
-                        value={editName}
-                        onChange={(e) => setEditName(e.target.value)}
-                        disabled={pending}
-                      />
-                      <Input
-                        value={editDescription}
-                        onChange={(e) => setEditDescription(e.target.value)}
-                        placeholder="Description"
-                        disabled={pending}
-                      />
-                      <div className="flex gap-2">
-                        <Button
-                          size="xs"
-                          onClick={() => handleUpdate(feature.id)}
-                          disabled={pending}
-                        >
-                          <Check className="size-3" aria-hidden />
-                          Enregistrer
-                        </Button>
-                        <Button
-                          size="xs"
-                          variant="outline"
-                          onClick={cancelEdit}
-                          disabled={pending}
-                        >
-                          <X className="size-3" aria-hidden />
-                          Annuler
-                        </Button>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex flex-col gap-0.5">
-                        <span className="text-sm font-medium">
-                          {feature.name}
-                        </span>
-                        {feature.description && (
-                          <span className="text-xs text-muted-foreground">
-                            {feature.description}
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex gap-1">
-                        <Button
-                          size="icon-xs"
-                          variant="ghost"
-                          onClick={() => startEdit(feature)}
-                          disabled={pending}
-                          aria-label="Éditer"
-                        >
-                          <Pencil className="size-3" aria-hidden />
-                        </Button>
-                        <Button
-                          size="icon-xs"
-                          variant="ghost"
-                          onClick={() => handleRemove(feature.id)}
-                          disabled={pending}
-                          aria-label="Supprimer"
-                        >
-                          <Trash2 className="size-3" aria-hidden />
-                        </Button>
-                      </div>
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-            ))
-        )}
-      </div>
+      <ScrumSortableView
+        items={initialFeatures}
+        initialMode={mode}
+        onReorder={async (ids) => {
+          const r = await reorderFeatures(scrumId, ids);
+          return r.ok ? { ok: true } : { ok: false, error: r.error };
+        }}
+        onViewModePersist={onViewModePersist}
+        renderItem={(feature) =>
+          editingId === feature.id ? (
+            <div className="flex flex-col gap-2">
+              <Input
+                value={editName}
+                onChange={(e) => setEditName(e.target.value)}
+                disabled={pending}
+                className="focus-visible:border-blue-500/50 focus-visible:ring-blue-500/30"
+              />
+              <Input
+                value={editDescription}
+                onChange={(e) => setEditDescription(e.target.value)}
+                placeholder="Description"
+                disabled={pending}
+                className="focus-visible:border-blue-500/50 focus-visible:ring-blue-500/30"
+              />
+              <div className="flex gap-2">
+                <Button
+                  size="xs"
+                  onClick={() => handleUpdate(feature.id)}
+                  disabled={pending}
+                  className="bg-blue-600 text-white hover:bg-blue-700"
+                >
+                  <Check className="size-3" aria-hidden />
+                  Enregistrer
+                </Button>
+                <Button
+                  size="xs"
+                  variant="outline"
+                  onClick={cancelEdit}
+                  disabled={pending}
+                >
+                  <X className="size-3" aria-hidden />
+                  Annuler
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex min-w-0 flex-1 items-start gap-2">
+                <span
+                  aria-hidden
+                  className="mt-1 h-6 w-1 shrink-0 rounded-full bg-blue-500/60"
+                />
+                <FeatureItem feature={feature} />
+              </div>
+              <div className="flex gap-1">
+                <Button
+                  size="icon-xs"
+                  variant="ghost"
+                  onClick={() => startEdit(feature)}
+                  disabled={pending}
+                  aria-label="Éditer"
+                  className="hover:bg-blue-500/10 hover:text-blue-700 dark:hover:text-blue-300"
+                >
+                  <Pencil className="size-3" aria-hidden />
+                </Button>
+                <Button
+                  size="icon-xs"
+                  variant="ghost"
+                  onClick={() => handleRemove(feature.id)}
+                  disabled={pending}
+                  aria-label="Supprimer"
+                  className="hover:bg-rose-500/10 hover:text-rose-700 dark:hover:text-rose-300"
+                >
+                  <Trash2 className="size-3" aria-hidden />
+                </Button>
+              </div>
+            </div>
+          )
+        }
+      />
 
       <JsonEditor<FeatureImport[]>
+        key={JSON.stringify(initialFeatures)}
         label="Coller un JSON pour ajouter/modifier des features (id/position optionnels)"
-        value={features}
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        schema={featureImportArraySchema as any}
+        value={initialFeatures}
+        schema={featureImportArraySchema as never}
         onApply={handleJsonApply}
         disabled={pending}
       />

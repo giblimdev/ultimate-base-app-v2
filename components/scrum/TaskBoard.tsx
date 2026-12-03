@@ -1,25 +1,36 @@
 /*
 path :           components/scrum/TaskBoard.tsx
-tag :            ["scrum", "task", "board", "crud", "client", "json"]
+tag :            ["scrum", "task", "board", "crud", "client", "json",
+                  "view-mode", "dnd", "kanban"]
 projectId:       <UltimateBaseApp>
-type:            component
+type :           component
 generic:         false
 
-role:            Board CRUD des tâches d'un projet Scrum. Composant client
-                 ("use client" justifié par useState/useEffect et les
-                 handlers de formulaire). Formulaire ajout (title, usId),
-                 toggle done (coche la tâche via updateTask), suppression,
-                 JsonEditor permissif (accepte JSON complet avec
-                 id/position OU JSON simplifié sans id/position). Appelle
-                 addTask / updateTask / removeTask puis router.refresh().
-                 Reçoit userStories pour le select de rattachement.
+role:            Board CRUD des tâches d'un projet Scrum. Composant client.
+                 Formulaire ajout, toggle done, suppression, JsonEditor
+                 permissif, toolbar sticky + DnD vertical (list/grid) +
+                 vue kanban (À faire / Terminé) via ScrumSortableView
+                 branché sur reorderTasks + persistance du mode via
+                 updateViewMode. Depuis cette version : plus de state local
+                 `tasks` ni de useEffect de synchronisation (React 19 :
+                 setState dans un effect = render en cascade). Le rendu lit
+                 directement `initialTasks` ; après chaque mutation,
+                 `router.refresh()` remonte le composant avec les
+                 nouvelles props. Conserve intégralement le CRUD et le
+                 JsonEditor existants. Reçoit userStories pour le select
+                 de rattachement.
+                 "use client" justifié : handlers, DndContext via
+                 ScrumSortableView.
 
-flow:            TaskBoard({ scrumId, initialTasks, userStories }) →
-                 useState(tasks) → formulaire ajout → addTask →
-                 router.refresh() → toggle done → updateTask (patch done)
-                 → suppression → removeTask → JsonEditor → onApply →
-                 boucle add/update (si item.id existe → update, sinon →
-                 add) → router.refresh().
+flow:            TaskBoard({ scrumId, initialTasks, userStories, mode,
+                 onViewModePersist }) → formulaire ajout → addTask →
+                 router.refresh() (remonte avec nouvelles props) →
+                 ScrumSortableView (items=initialTasks,
+                 renderItem=TaskItem, allowKanban,
+                 renderKanban=TaskKanbanBoard) → DnD → reorderTasks →
+                 router.refresh() → toggle done → updateTask → suppression
+                 → removeTask → JsonEditor → onApply → boucle add/update →
+                 router.refresh().
 
 ecosystem:       Scrum = [
                    "@/app/(app)/scrum/actions/epic.ts",
@@ -47,9 +58,14 @@ ecosystem:       Scrum = [
                    "@/components/scrum/PersonaBoard.tsx",
                    "@/components/scrum/ProjectForm.tsx",
                    "@/components/scrum/ProjectSummaryCard.tsx",
+                   "@/components/scrum/ScrumSortableView.tsx",
+                   "@/components/scrum/SortableItem.tsx",
                    "@/components/scrum/SprintBoard.tsx",
                    "@/components/scrum/TaskBoard.tsx",
+                   "@/components/scrum/TaskKanbanBoard.tsx",
                    "@/components/scrum/UserStoryBoard.tsx",
+                   "@/components/scrum/ViewModeToggle.tsx",
+                   "@/components/scrum/items/TaskItem.tsx",
                    "@/lib/scrum/access.ts",
                    "@/lib/scrum/defaults.ts",
                    "@/lib/scrum/json-io.ts",
@@ -57,28 +73,38 @@ ecosystem:       Scrum = [
                    "@/lib/scrum/queries.ts",
                    "@/lib/scrum/schema.ts",
                    "@/lib/scrum/types.ts",
+                   "@/lib/scrum/use-reorderable-list.ts",
+                   "@/lib/scrum/use-view-mode.ts",
+                   "@/lib/scrum/view-mode.ts",
                  ]
 relatedFiles:    ["@/app/(app)/scrum/actions/task.ts",
+                  "@/components/scrum/ScrumSortableView.tsx",
+                  "@/components/scrum/items/TaskItem.tsx",
+                  "@/components/scrum/TaskKanbanBoard.tsx",
                   "@/lib/scrum/schema.ts",
-                  "@/lib/scrum/types.ts",
-                  "@/components/scrum/JsonEditor.tsx"]
+                  "@/lib/scrum/types.ts"]
 imports:         ["react", "next/navigation", "lucide-react",
                   "@/app/(app)/scrum/actions/task",
                   "@/lib/scrum/types", "@/lib/scrum/schema",
                   "@/components/scrum/JsonEditor",
+                  "@/components/scrum/ScrumSortableView",
+                  "@/components/scrum/items/TaskItem",
+                  "@/components/scrum/TaskKanbanBoard",
                   "@/components/ui/button", "@/components/ui/input",
                   "@/components/ui/label", "@/components/ui/card",
                   "@/components/ui/select"]
-exports:         ["TaskBoard"]
+exports:         ["TaskBoard", "TaskBoardProps"]
 useBy:           ["@/app/(app)/scrum/projects/[projectId]/tasks/page.tsx"]
 
 userStories:     ["*en tant qu'utilisateur je veux gérer les tâches d'un projet",
+                  "*en tant qu'utilisateur je veux basculer list/grid/kanban et réordonner par DnD",
                   "*en tant qu'utilisateur je veux ajouter des tâches en collant un JSON simplifié"]
 status:          wip
 pathChecked:     ✔true
 metaDataChecked: ✔true
-scriptChecked:   ✔true
+scriptChecked:   ✘false
 */
+
 "use client";
 
 import * as React from "react";
@@ -88,13 +114,14 @@ import {
   addTask,
   updateTask,
   removeTask,
+  reorderTasks,
 } from "@/app/(app)/scrum/actions/task";
-import type { Task, UserStory } from "@/lib/scrum/types";
-import {
-  taskImportArraySchema,
-  type TaskImport,
-} from "@/lib/scrum/schema";
+import type { Task, UserStory, ViewMode } from "@/lib/scrum/types";
+import { taskImportArraySchema, type TaskImport } from "@/lib/scrum/schema";
 import { JsonEditor } from "@/components/scrum/JsonEditor";
+import { ScrumSortableView } from "@/components/scrum/ScrumSortableView";
+import { TaskItem } from "@/components/scrum/items/TaskItem";
+import { TaskKanbanBoard } from "@/components/scrum/TaskKanbanBoard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -105,33 +132,31 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
-type TaskBoardProps = {
+export type TaskBoardProps = {
   scrumId: string;
   initialTasks: Task[];
   userStories: UserStory[];
+  mode: ViewMode;
+  onViewModePersist: (
+    next: ViewMode,
+  ) => Promise<{ ok: boolean; error?: string }>;
 };
 
 export function TaskBoard({
   scrumId,
   initialTasks,
   userStories,
+  mode,
+  onViewModePersist,
 }: TaskBoardProps) {
   const router = useRouter();
-  const [tasks, setTasks] = React.useState<Task[]>(initialTasks);
   const [pending, setPending] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
   const [newTitle, setNewTitle] = React.useState("");
   const [newUsId, setNewUsId] = React.useState<string>("__none__");
-
-  React.useEffect(() => setTasks(initialTasks), [initialTasks]);
 
   const run = async (fn: () => Promise<{ ok: boolean; error?: string }>) => {
     setPending(true);
@@ -175,9 +200,7 @@ export function TaskBoard({
   };
 
   const handleRemove = async (taskId: string) => {
-    await run(() =>
-      removeTask({ scrumId, entity: "task", entityId: taskId }),
-    );
+    await run(() => removeTask({ scrumId, entity: "task", entityId: taskId }));
   };
 
   const handleJsonApply = async (parsed: unknown) => {
@@ -187,7 +210,7 @@ export function TaskBoard({
     try {
       for (const item of list) {
         const exists = item.id
-          ? tasks.some((t) => t.id === item.id)
+          ? initialTasks.some((t) => t.id === item.id)
           : false;
         if (exists && item.id) {
           await updateTask({
@@ -272,64 +295,53 @@ export function TaskBoard({
         </CardContent>
       </Card>
 
-      <div className="flex flex-col gap-2">
-        {tasks.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            Aucune tâche pour l&apos;instant.
-          </p>
-        ) : (
-          tasks
-            .slice()
-            .sort((a, b) => a.position - b.position)
-            .map((task) => (
-              <Card key={task.id}>
-                <CardContent className="flex items-center justify-between gap-2 p-3">
-                  <button
-                    type="button"
-                    onClick={() => toggleDone(task)}
-                    disabled={pending}
-                    className="flex items-center gap-2 text-left"
-                    aria-label={
-                      task.done ? "Marquer non faite" : "Marquer faite"
-                    }
-                  >
-                    <span
-                      className={`inline-flex size-4 items-center justify-center rounded border ${
-                        task.done
-                          ? "bg-primary text-primary-foreground border-primary"
-                          : "border-border"
-                      }`}
-                    >
-                      {task.done && <Check className="size-3" aria-hidden />}
-                    </span>
-                    <span
-                      className={`text-sm ${
-                        task.done ? "line-through text-muted-foreground" : ""
-                      }`}
-                    >
-                      {task.title}
-                    </span>
-                  </button>
-                  <Button
-                    size="icon-xs"
-                    variant="ghost"
-                    onClick={() => handleRemove(task.id)}
-                    disabled={pending}
-                    aria-label="Supprimer"
-                  >
-                    <Trash2 className="size-3" aria-hidden />
-                  </Button>
-                </CardContent>
-              </Card>
-            ))
+      <ScrumSortableView
+        items={initialTasks}
+        initialMode={mode}
+        allowKanban
+        renderKanban={(items) => <TaskKanbanBoard tasks={items} />}
+        onReorder={async (ids) => {
+          const r = await reorderTasks(scrumId, ids);
+          return r.ok ? { ok: true } : { ok: false, error: r.error };
+        }}
+        onViewModePersist={onViewModePersist}
+        renderItem={(task) => (
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => toggleDone(task)}
+              disabled={pending}
+              className="flex items-center gap-2 text-left"
+              aria-label={task.done ? "Marquer non faite" : "Marquer faite"}
+            >
+              <span
+                className={`inline-flex size-4 items-center justify-center rounded border ${
+                  task.done
+                    ? "bg-primary text-primary-foreground border-primary"
+                    : "border-border"
+                }`}
+              >
+                {task.done && <Check className="size-3" aria-hidden />}
+              </span>
+              <TaskItem task={task} />
+            </button>
+            <Button
+              size="icon-xs"
+              variant="ghost"
+              onClick={() => handleRemove(task.id)}
+              disabled={pending}
+              aria-label="Supprimer"
+            >
+              <Trash2 className="size-3" aria-hidden />
+            </Button>
+          </div>
         )}
-      </div>
+      />
 
       <JsonEditor<TaskImport[]>
         label="Coller un JSON pour ajouter/modifier des tâches (id/position optionnels)"
-        value={tasks}
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        schema={taskImportArraySchema as any}
+        value={initialTasks}
+        schema={taskImportArraySchema as never}
         onApply={handleJsonApply}
         disabled={pending}
       />

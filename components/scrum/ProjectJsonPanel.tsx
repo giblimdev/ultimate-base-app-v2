@@ -18,7 +18,7 @@ role:            Panneau d'import/export JSON d'un projet Scrum. Deux cartes :
                  supprimer un objet du texte ne supprime pas l'item. Erreurs
                  de syntaxe et de schéma affichées inline. "use client"
                  justifié : état local, clipboard, Blob, Server Action.
-
+ 
 flow:            ProjectJsonPanel({ scrumId, projectKey, tree }) → export :
                  serializeTreeJson(tree) → copier / télécharger. Items :
                  selectTarget(target) → setText(tableau de l'entité ou
@@ -176,7 +176,9 @@ export function ProjectJsonPanel({
       toast.success("JSON copié.");
       window.setTimeout(() => setCopied(false), 1800);
     } catch {
-      toast.error("Impossible de copier. Vérifiez les permissions du navigateur.");
+      toast.error(
+        "Impossible de copier. Vérifiez les permissions du navigateur.",
+      );
     }
   }
 
@@ -198,7 +200,9 @@ export function ProjectJsonPanel({
       clearErrors();
     } catch (err) {
       setError(
-        err instanceof Error ? `JSON invalide : ${err.message}` : "JSON invalide.",
+        err instanceof Error
+          ? `JSON invalide : ${err.message}`
+          : "JSON invalide.",
       );
       setIssues([]);
     }
@@ -211,7 +215,9 @@ export function ProjectJsonPanel({
       JSON.parse(text);
     } catch (err) {
       setError(
-        err instanceof Error ? `JSON invalide : ${err.message}` : "JSON invalide.",
+        err instanceof Error
+          ? `JSON invalide : ${err.message}`
+          : "JSON invalide.",
       );
       return;
     }
@@ -260,7 +266,12 @@ export function ProjectJsonPanel({
             className="min-h-48 font-mono text-xs"
           />
           <div className="flex flex-wrap gap-2">
-            <Button type="button" size="sm" variant="outline" onClick={handleCopy}>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={handleCopy}
+            >
               {copied ? (
                 <Check className="size-4" aria-hidden />
               ) : (
@@ -284,17 +295,19 @@ export function ProjectJsonPanel({
       {/* Items */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-sm">Éditer ou importer des items</CardTitle>
+          <CardTitle className="text-sm">
+            Éditer ou importer des items
+          </CardTitle>
           <CardDescription className="text-xs">
-            Choisissez un type pour éditer son tableau actuel : un objet avec
-            un <code className="font-mono">id</code> existant est mis à jour,
-            un objet sans <code className="font-mono">id</code> est créé. Mode
-            « Auto » : collez un objet{" "}
+            Choisissez un type pour éditer son tableau actuel : un objet avec un{" "}
+            <code className="font-mono">id</code> existant est mis à jour, un
+            objet sans <code className="font-mono">id</code> est créé. Mode «
+            Auto » : collez un objet{" "}
             <code className="font-mono">
               {"{ features, personas, epics, sprints, userStories, tasks }"}
             </code>
-            . Fusion uniquement : supprimer un objet du texte ne le supprime
-            pas du projet.
+            . Fusion uniquement : supprimer un objet du texte ne le supprime pas
+            du projet.
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
@@ -314,7 +327,9 @@ export function ProjectJsonPanel({
                 disabled={pending}
                 className={cn(target === option && "shadow-sm")}
               >
-                {option === "auto" ? "Auto (multi)" : BULK_ENTITY_LABELS[option]}
+                {option === "auto"
+                  ? "Auto (multi)"
+                  : BULK_ENTITY_LABELS[option]}
               </Button>
             ))}
           </div>
@@ -348,7 +363,12 @@ export function ProjectJsonPanel({
           )}
 
           <div className="flex flex-wrap gap-2">
-            <Button type="button" size="sm" onClick={handleApply} disabled={pending}>
+            <Button
+              type="button"
+              size="sm"
+              onClick={handleApply}
+              disabled={pending}
+            >
               <Check className="size-4" aria-hidden />
               {pending ? "Application…" : "Appliquer"}
             </Button>

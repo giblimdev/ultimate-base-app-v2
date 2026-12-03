@@ -1,8 +1,8 @@
 /*
 path :           lib/scrum/schema.ts
 tag :            ["scrum", "schema", "zod", "validation", "tree", "project",
-                  "feature", "persona", "epic", "user-story", "task", "sprint",
-                  "import"]
+                  "feature", "persona", "epic", "user-story", "task",
+                  "sprint", "import", "view-mode"]
 projectId:       <UltimateBaseApp>
 type:            helper
 generic:         true
@@ -10,14 +10,18 @@ generic:         true
 role:            Schémas Zod du module Scrum. Valide l'arbre complet
                  (ScrumTree) et chaque entité individuellement, ainsi que
                  les payloads des Server Actions (création, mise à jour,
-                 suppression, déplacement DnD). Sert de source de vérité
-                 pour la validation côté serveur (dans les actions) ET
-                 côté client (dans les formulaires et le JsonEditor avant
-                 envoi). Les schémas miroitent exactement les types de
-                 lib/scrum/types.ts. Les schémas d'import (*ImportSchema)
-                 sont permissifs : id et position sont optionnels, ce qui
-                 permet le copier-coller d'un JSON simplifié dans les
-                 JsonEditor des Boards.
+                 suppression, déplacement DnD, réordonnancement). Sert de
+                 source de vérité pour la validation côté serveur (dans les
+                 actions) ET côté client (dans les formulaires et le
+                 JsonEditor avant envoi). Les schémas miroitent exactement
+                 les types de lib/scrum/types.ts. Les schémas d'import
+                 (*ImportSchema) sont permissifs : id et position sont
+                 optionnels, ce qui permet le copier-coller d'un JSON
+                 simplifié dans les JsonEditor des Boards.
+                 Depuis l'ajout list/grid/kanban + DnD :
+                 - projectSchema accepte viewMode et position optionnels ;
+                 - reorderInputSchema et reorderProjectsInputSchema
+                   valident les payloads des actions de réordonnancement.
 
 flow:            scrumTreeSchema.safeParse(json) → { success, data | error }
                  → si ok, l'action écrit data dans Scrum.saveScrums. Les
@@ -28,6 +32,8 @@ flow:            scrumTreeSchema.safeParse(json) → { success, data | error }
                  sont utilisés par les JsonEditor pour accepter un JSON
                  sans id ni position, et les Server Actions addX calculent
                  l'id (newId) et la position (nextPosition).
+                 reorderProjectsInputSchema valide { orderedIds: string[] }
+                 pour l'action reorderProjects.
 
 ecosystem:       Scrum = [
                    "@/app/(app)/scrum/actions/epic.ts",
@@ -85,7 +91,8 @@ exports:         ["projectStatusSchema", "projectVisibilitySchema",
                   "epicImportSchema", "epicImportArraySchema",
                   "userStoryImportSchema", "userStoryImportArraySchema",
                   "taskImportSchema", "taskImportArraySchema",
-                  "sprintImportSchema", "sprintImportArraySchema"]
+                  "sprintImportSchema", "sprintImportArraySchema",
+                  "reorderInputSchema", "reorderProjectsInputSchema"]
 useBy:           ["@/lib/scrum/json-io.ts",
                   "@/app/(app)/scrum/actions/project.ts",
                   "@/app/(app)/scrum/actions/feature.ts",
@@ -104,11 +111,12 @@ useBy:           ["@/lib/scrum/json-io.ts",
 
 userStories:     ["*en tant que développeur je veux valider l'arbre Scrum côté serveur et côté client",
                   "*en tant qu'utilisateur je veux être averti si mon JSON éditable est invalide",
-                  "*en tant qu'utilisateur je veux ajouter des entités en collant un JSON simplifié"]
+                  "*en tant qu'utilisateur je veux ajouter des entités en collant un JSON simplifié",
+                  "*en tant qu'utilisateur je veux réordonner mes projets et entités par DnD"]
 status:          wip
 pathChecked:     ✔true
 metaDataChecked: ✔true
-scriptChecked:   ✔true
+scriptChecked:   ✘false
 */
 import { z } from "zod";
 import type {
@@ -173,6 +181,9 @@ export const projectSchema = z.object({
   progressPercent: z.number().min(0).max(100),
   createdAt: z.string(),
   updatedAt: z.string(),
+  // ── Ajouts (alignés sur Project dans types.ts) ──
+  viewMode: z.enum(["list", "grid", "kanban"]).optional(),
+  position: z.number().int().min(0).optional(),
 }) satisfies z.ZodType<Project>;
 
 export const featureSchema = z.object({
@@ -377,3 +388,16 @@ export const sprintImportSchema = z.object({
 });
 export const sprintImportArraySchema = z.array(sprintImportSchema);
 export type SprintImport = z.infer<typeof sprintImportSchema>;
+
+// ── Réordonnancement — payload Zod ──────────────────────────
+
+export const reorderInputSchema = z.object({
+  scrumId: z.string().min(1),
+  orderedIds: z.array(z.string().min(1)).min(1, "Liste vide."),
+});
+export type ReorderInput = z.infer<typeof reorderInputSchema>;
+
+export const reorderProjectsInputSchema = z.object({
+  orderedIds: z.array(z.string().min(1)).min(1, "Liste vide."),
+});
+export type ReorderProjectsInput = z.infer<typeof reorderProjectsInputSchema>;

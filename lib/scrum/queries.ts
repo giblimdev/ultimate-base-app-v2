@@ -1,7 +1,7 @@
 /*
 path :           lib/scrum/queries.ts
 tag :            ["scrum", "queries", "read", "db", "prisma", "tree",
-                  "project", "list"]
+                  "project", "list", "view-mode"]
 projectId:       <UltimateBaseApp>
 type:            helper
 generic:         false
@@ -22,13 +22,14 @@ role:            Couche de lecture du module Scrum. Expose les requêtes
 
 flow:            listScrumProjects() → prisma.scrum.findMany({ where:
                  { deletedAt: null }, orderBy: createdAt desc }) → mappe
-                 chaque ligne vers un ProjectSummary minimal (id, name,
-                 key, status, methodology, visibility, progressPercent,
-                 counts calculés depuis saveScrums, dates). loadScrumTree
-                 (scrumId) → prisma.scrum.findUnique → parse saveScrums
-                 → ScrumTree | null. ensureScrumTree(scrumId) → si
-                 saveScrums null, crée un arbre vide via createEmptyTree
-                 et l'écrit (utile pour les brouillons).
+                 chaque ligne vers un ScrumListItem (id, name, key, status,
+                 methodology, visibility, progressPercent, counts calculés
+                 depuis saveScrums, dates, viewMode et position remontés
+                 depuis project). loadScrumTree(scrumId) →
+                 prisma.scrum.findUnique → parse saveScrums → ScrumTree |
+                 null. ensureScrumTree(scrumId) → si saveScrums null, crée
+                 un arbre vide via createEmptyTree et l'écrit (utile pour
+                 les brouillons).
 
 --- GUIDE IA — LIRE AVANT TOUTE MODIFICATION ---
 
@@ -49,6 +50,9 @@ PIÈGES :
   ⚠ `createdAt` / `updatedAt` sont des `Date` Prisma → toujours
      `.toISOString()` avant de renvoyer au client.
   ⚠ La colonne s'appelle bien `deletedAt` (pas `deltedAt`).
+  ⚠ `viewMode` et `position` sont optionnels : les anciens projets n'en
+     ont pas. L'UI doit gérer l'absence (fallback "list", tri par
+     createdAt).
 
 CONVENTIONS PROJET :
   • Tokens shadcn uniquement (côté UI).
@@ -76,11 +80,13 @@ useBy:           ["@/app/(app)/scrum/projects/page.tsx",
                   "@/app/(app)/scrum/actions/project.ts"]
 
 userStories:     ["*en tant qu'utilisateur je veux voir la liste de mes projets Scrum",
-                  "*en tant qu'utilisateur je veux ouvrir un projet et retrouver tout son arbre"]
+                  "*en tant qu'utilisateur je veux ouvrir un projet et retrouver tout son arbre",
+                  "*en tant qu'utilisateur je veux choisir list/grid pour la liste des projets",
+                  "*en tant qu'utilisateur je veux réordonner mes projets par DnD"]
 status:          wip
 pathChecked:     ✔true
 metaDataChecked: ✔true
-scriptChecked:   ✔true
+scriptChecked:   ✘false
 */
 import { prisma } from "@/lib/db";
 import type {
@@ -89,6 +95,7 @@ import type {
   ProjectMethodology,
   ScrumTree,
   ScrumTreeCounts,
+  ViewMode,
 } from "@/lib/scrum/types";
 import { createEmptyTree } from "@/lib/scrum/defaults";
 
@@ -106,6 +113,9 @@ export type ScrumListItem = {
   targetDate?: string | null;
   createdAt: string;
   updatedAt: string;
+  // ── Ajouts : mode d'affichage et ordre global des projets ──
+  viewMode?: ViewMode;
+  position?: number;
 };
 
 function countTree(tree: ScrumTree): ScrumTreeCounts {
@@ -165,6 +175,9 @@ export async function listScrumProjects(): Promise<ScrumListItem[]> {
       targetDate: project?.targetDate ?? null,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
+      // ── Ajouts : remontés depuis le JSON project (optionnels) ──
+      viewMode: project?.viewMode,
+      position: project?.position,
     };
   });
 }

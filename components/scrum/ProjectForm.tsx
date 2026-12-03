@@ -1,6 +1,7 @@
 /*
 path :           components/scrum/ProjectForm.tsx
-tag :            ["scrum", "project", "form", "create", "edit", "rhf", "zod"]
+tag :            ["scrum", "project", "form", "create", "edit", "rhf",
+                  "zod", "colors"]
 projectId:       <UltimateBaseApp>
 type:            component
 generic:         false
@@ -8,15 +9,18 @@ generic:         false
 role:            Formulaire de création / édition d'un projet Scrum.
                  Utilise react-hook-form + zodResolver sur
                  createProjectInputSchema. Gère les valeurs par défaut
-                 (methodology, visibility, status) et affiche les
-                 erreurs de validation. Pas de logique métier : appelle
-                 onSubmit fourni par le parent (Server Action).
+                 (methodology, visibility, status) et affiche les erreurs 
+                 de validation. Depuis cette version : bouton submit
+                 coloré (blue), focus ring bleu sur les champs, barre
+                 d'accent à gauche du formulaire. Pas de logique métier :
+                 appelle onSubmit fourni par le parent (Server Action).
+                 "use client" justifié : react-hook-form + useState.
 
 flow:            ProjectForm({ initial?, onSubmit, submitLabel }) →
                  useForm(CreateProjectInput) → fields name/key/
                  description/methodology/visibility/status →
                  handleSubmit → onSubmit(data).
-
+ 
 ecosystem:       Scrum = [
                    "@/app/(app)/scrum/page.tsx",
                    "@/components/scrum/ProjectForm.tsx",
@@ -42,12 +46,14 @@ exports:         ["ProjectForm", "ProjectFormProps"]
 useBy:           ["@/app/(app)/scrum/projects/new/page.tsx",
                   "@/app/(app)/scrum/projects/[projectId]/edit/page.tsx"]
 
-userStories:     ["*en tant qu'utilisateur je veux créer ou modifier un projet Scrum"]
+userStories:     ["*en tant qu'utilisateur je veux créer ou modifier un projet Scrum",
+                  "*en tant qu'utilisateur je veux un formulaire visuellement agréable et coloré"]
 status:          wip
 pathChecked:     ✔true
 metaDataChecked: ✔true
-scriptChecked:   ✔true
+scriptChecked:   ✘false
 */
+
 "use client";
 
 import * as React from "react";
@@ -148,39 +154,53 @@ export function ProjectForm({
   return (
     <form
       onSubmit={handleSubmit(onValid)}
-      className={cn("flex flex-col gap-5", className)}
+      className={cn(
+        "relative flex flex-col gap-5 rounded-xl border border-blue-500/20 bg-blue-500/[0.02] p-4 pl-5 sm:p-6 sm:pl-7",
+        className,
+      )}
       noValidate
     >
+      {/* Barre d'accent à gauche */}
+      <span
+        aria-hidden
+        className="absolute inset-y-3 left-2 w-1 rounded-full bg-gradient-to-b from-blue-500 via-violet-500 to-emerald-500"
+      />
+
       {/* Nom */}
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="name">
-          Nom <span className="text-destructive">*</span>
+          Nom <span className="text-rose-500">*</span>
         </Label>
         <Input
           id="name"
           placeholder="Mon projet"
           aria-invalid={!!errors.name}
+          className="focus-visible:border-blue-500/50 focus-visible:ring-blue-500/30"
           {...register("name")}
         />
         {errors.name && (
-          <p className="text-xs text-destructive">{errors.name.message}</p>
+          <p className="text-xs text-rose-600 dark:text-rose-400">
+            {errors.name.message}
+          </p>
         )}
       </div>
 
       {/* Clé */}
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="key">
-          Clé <span className="text-destructive">*</span>
+          Clé <span className="text-rose-500">*</span>
         </Label>
         <Input
           id="key"
           placeholder="PROJ"
-          className="uppercase"
+          className="uppercase focus-visible:border-blue-500/50 focus-visible:ring-blue-500/30"
           aria-invalid={!!errors.key}
           {...register("key")}
         />
         {errors.key && (
-          <p className="text-xs text-destructive">{errors.key.message}</p>
+          <p className="text-xs text-rose-600 dark:text-rose-400">
+            {errors.key.message}
+          </p>
         )}
       </div>
 
@@ -192,10 +212,11 @@ export function ProjectForm({
           placeholder="Description du projet (optionnel)"
           rows={3}
           aria-invalid={!!errors.description}
+          className="focus-visible:border-blue-500/50 focus-visible:ring-blue-500/30"
           {...register("description")}
         />
         {errors.description && (
-          <p className="text-xs text-destructive">
+          <p className="text-xs text-rose-600 dark:text-rose-400">
             {errors.description.message}
           </p>
         )}
@@ -207,12 +228,20 @@ export function ProjectForm({
         <Select
           value={methodology}
           onValueChange={(value) =>
-            setValue("methodology", value as CreateProjectInput["methodology"], {
-              shouldValidate: true,
-            })
+            setValue(
+              "methodology",
+              value as CreateProjectInput["methodology"],
+              {
+                shouldValidate: true,
+              },
+            )
           }
         >
-          <SelectTrigger id="methodology" aria-invalid={!!errors.methodology}>
+          <SelectTrigger
+            id="methodology"
+            aria-invalid={!!errors.methodology}
+            className="focus:border-blue-500/50 focus:ring-blue-500/30"
+          >
             <SelectValue placeholder="Choisir" />
           </SelectTrigger>
           <SelectContent>
@@ -224,7 +253,7 @@ export function ProjectForm({
           </SelectContent>
         </Select>
         {errors.methodology && (
-          <p className="text-xs text-destructive">
+          <p className="text-xs text-rose-600 dark:text-rose-400">
             {errors.methodology.message}
           </p>
         )}
@@ -241,7 +270,11 @@ export function ProjectForm({
             })
           }
         >
-          <SelectTrigger id="visibility" aria-invalid={!!errors.visibility}>
+          <SelectTrigger
+            id="visibility"
+            aria-invalid={!!errors.visibility}
+            className="focus:border-blue-500/50 focus:ring-blue-500/30"
+          >
             <SelectValue placeholder="Choisir" />
           </SelectTrigger>
           <SelectContent>
@@ -253,7 +286,7 @@ export function ProjectForm({
           </SelectContent>
         </Select>
         {errors.visibility && (
-          <p className="text-xs text-destructive">
+          <p className="text-xs text-rose-600 dark:text-rose-400">
             {errors.visibility.message}
           </p>
         )}
@@ -270,7 +303,11 @@ export function ProjectForm({
             })
           }
         >
-          <SelectTrigger id="status" aria-invalid={!!errors.status}>
+          <SelectTrigger
+            id="status"
+            aria-invalid={!!errors.status}
+            className="focus:border-blue-500/50 focus:ring-blue-500/30"
+          >
             <SelectValue placeholder="Choisir" />
           </SelectTrigger>
           <SelectContent>
@@ -282,11 +319,17 @@ export function ProjectForm({
           </SelectContent>
         </Select>
         {errors.status && (
-          <p className="text-xs text-destructive">{errors.status.message}</p>
+          <p className="text-xs text-rose-600 dark:text-rose-400">
+            {errors.status.message}
+          </p>
         )}
       </div>
 
-      <Button type="submit" disabled={isPending} className="mt-2 w-full sm:w-auto">
+      <Button
+        type="submit"
+        disabled={isPending}
+        className="w-fit bg-blue-600 text-white hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-600"
+      >
         {isPending ? "Enregistrement…" : submitLabel}
       </Button>
     </form>

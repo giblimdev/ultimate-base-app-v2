@@ -1,7 +1,8 @@
 /*
 path :           lib/scrum/types.ts
 tag :            ["scrum", "types", "model", "tree", "project", "feature",
-                  "persona", "epic", "user-story", "task", "sprint"]
+                  "persona", "epic", "user-story", "task", "sprint",
+                  "view-mode"]
 projectId:       <UltimateBaseApp>
 type:            helper
 generic:         true
@@ -19,12 +20,16 @@ role:            Types TypeScript du module Scrum. Décrit l'arbre complet
                  (ProjectStatus, ProjectVisibility, ProjectMethodology,
                  IssuePriority) pour rester cohérents avec le schéma DB,
                  mais restent des unions de strings côté JSON.
+                 Depuis l'ajout list/grid/kanban + DnD :
+                 - ViewMode = "grid" | "list" | "kanban" ;
+                 - Project porte viewMode?: ViewMode et position?: number
+                   (optionnels, non breaking, stockés dans le JSONB).
 
 flow:            import type { ScrumTree, Project, Feature, Persona, Epic,
-                 UserStory, Task, Sprint } → utilisés par schema.ts (Zod),
-                 defaults.ts (factories), queries.ts (lecture), mutations.ts
-                 (écriture), json-io.ts (parse/serialize), et tous les
-                 composants scrum.
+                 UserStory, Task, Sprint, ViewMode } → utilisés par
+                 schema.ts (Zod), defaults.ts (factories), queries.ts
+                 (lecture), mutations.ts (écriture), json-io.ts
+                 (parse/serialize), et tous les composants scrum.
 
 ecosystem:       Scrum = [
                    "@/app/(app)/scrum/page.tsx",
@@ -40,17 +45,24 @@ imports:         []
 exports:         ["ProjectStatus", "ProjectVisibility", "ProjectMethodology",
                   "IssuePriority", "StoryStatus", "SprintStatus",
                   "Project", "Feature", "Persona", "Epic", "UserStory",
-                  "Task", "Sprint", "ScrumTree", "ScrumTreeCounts"]
+                  "Task", "Sprint", "ScrumTree", "ScrumTreeCounts",
+                  "ViewMode"]
 useBy:           ["@/lib/scrum/schema.ts",
                   "@/lib/scrum/defaults.ts",
-                  "@/lib/scrum/json-io.ts"]
+                  "@/lib/scrum/json-io.ts",
+                  "@/lib/scrum/queries.ts",
+                  "@/lib/scrum/mutations.ts",
+                  "@/components/scrum/ScrumSortableView.tsx",
+                  "@/components/scrum/ViewModeToggle.tsx",
+                  "@/components/scrum/items/ProjectItem.tsx"]
 
 userStories:     ["*en tant que développeur je veux un contrat de types unique pour l'arbre Scrum",
-                  "*en tant que développeur je veux que les types soient partageables client/serveur"]
+                  "*en tant que développeur je veux que les types soient partageables client/serveur",
+                  "*en tant qu'utilisateur je veux choisir list/grid/kanban et réordonner par DnD"]
 status:          wip
 pathChecked:     ✔true
 metaDataChecked: ✔true
-scriptChecked:   ✔true
+scriptChecked:   ✘false
 */
 
 export type ProjectStatus =
@@ -77,6 +89,8 @@ export type StoryStatus = "TODO" | "DOING" | "DONE";
 
 export type SprintStatus = "PLANNED" | "ACTIVE" | "DONE";
 
+export type ViewMode = "grid" | "list" | "kanban";
+
 export type Project = {
   id: string;
   name: string;
@@ -90,6 +104,9 @@ export type Project = {
   progressPercent: number;
   createdAt: string;
   updatedAt: string;
+  // ── Ajouts (mode d'affichage + ordre global des projets) ──
+  viewMode?: ViewMode;
+  position?: number;
 };
 
 export type Feature = {

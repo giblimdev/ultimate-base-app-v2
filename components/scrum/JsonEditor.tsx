@@ -3,7 +3,7 @@ path :           components/scrum/JsonEditor.tsx
 tag :            ["scrum", "json", "editor", "client", "copy-paste",
                   "validation", "zod", "mass-edit"]
 projectId:       <UltimateBaseApp>
-type:            component
+type :           component
 generic:         true
 
 role:            Éditeur JSON générique pour l'édition en masse (copier/
@@ -17,9 +17,17 @@ role:            Éditeur JSON générique pour l'édition en masse (copier/
                  crasher. Mobile first, accessible (label, aria-invalid,
                  aria-describedby). Ne fait AUCUN appel réseau lui-même :
                  la responsabilité de l'action est déléguée au parent.
+                 Depuis cette version : plus de useEffect de synchronisation
+                 (React 19 : setState synchrone dans un effect = render en
+                 cascade). L'initialisation du textarea se fait via
+                 useState(() => pretty(value)), et la réinitialisation
+                 après changement de value se fait via une `key` fournie
+                 par le parent (ex. key={JSON.stringify(value)}). Sans
+                 key, le composant conserve son état local — comportement
+                 acceptable pour un éditeur JSON.
 
 flow:            JsonEditor({ label, value, schema?, onApply, disabled? })
-                 → useState(text = pretty(value)) → utilisateur édite →
+                 → useState(() => pretty(value)) → utilisateur édite →
                  Formater → JSON.parse + stringify(2) → Appliquer →
                  JSON.parse (try/catch) → schema.safeParse (si fourni) →
                  si ok: onApply(parsed) → sinon: setError(issues) →
@@ -52,8 +60,9 @@ userStories:     ["*en tant qu'utilisateur je veux éditer mes entités en masse
 status:          wip
 pathChecked:     ✔true
 metaDataChecked: ✔true
-scriptChecked:   ✔true
+scriptChecked:   ✘false
 */
+
 "use client";
 
 import * as React from "react";
@@ -88,16 +97,13 @@ export function JsonEditor<T>({
   disabled,
   className,
 }: JsonEditorProps<T>) {
+  // Initialisation unique via lazy initializer : pas de useEffect.
+  // Pour forcer une réinitialisation après changement de `value`, le
+  // parent doit fournir une `key` (ex. key={JSON.stringify(value)}).
   const [text, setText] = React.useState(() => pretty(value));
   const [error, setError] = React.useState<string | null>(null);
   const [issues, setIssues] = React.useState<string[]>([]);
   const [pending, setPending] = React.useState(false);
-
-  React.useEffect(() => {
-    setText(pretty(value));
-    setError(null);
-    setIssues([]);
-  }, [value]);
 
   const handleFormat = () => {
     try {
@@ -107,7 +113,9 @@ export function JsonEditor<T>({
       setIssues([]);
     } catch (err) {
       setError(
-        err instanceof Error ? `JSON invalide : ${err.message}` : "JSON invalide.",
+        err instanceof Error
+          ? `JSON invalide : ${err.message}`
+          : "JSON invalide.",
       );
     }
   };
@@ -127,7 +135,9 @@ export function JsonEditor<T>({
       parsed = JSON.parse(text);
     } catch (err) {
       setError(
-        err instanceof Error ? `JSON invalide : ${err.message}` : "JSON invalide.",
+        err instanceof Error
+          ? `JSON invalide : ${err.message}`
+          : "JSON invalide.",
       );
       return;
     }

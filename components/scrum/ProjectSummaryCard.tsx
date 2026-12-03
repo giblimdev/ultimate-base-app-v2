@@ -1,63 +1,58 @@
 /*
 path :           components/scrum/ProjectSummaryCard.tsx
 tag :            ["scrum", "project", "card", "summary", "presentation",
-                  "responsive", "design-system"]
+                  "responsive", "design-system", "colors"]
 projectId:       <UltimateBaseApp>
-type:            component
+type :           component
 generic:         true
 
-role:            Carte résumé d'un projet Scrum, présentationnelle pure.
-                 Affiche le nom, la clé, le statut, la méthodologie, la
-                 progression, les compteurs (features, personas, epics,
-                 user stories, tasks, sprints) et les dates clés d'un
-                 projet. Composant Server Component (aucun état, aucun
-                 effet, aucun fetch) : il reçoit un objet ProjectSummary
-                 typé en prop. Utilisable dans la page de présentation
-                 /scrum et, plus tard, dans la liste des projets alimentée
-                 par la DB (modèle Scrum → saveScrums JsonB). Mobile first,
-                 responsive (grille interne 2 cols sur sm, 3 sur md),
-                 accessible (aria-label sur la carte, statut en texte,
-                 contrastes respectés). Aucune logique métier : le calcul
-                 de progression est fourni par l'appelant via
-                 progressPercent.
-
-flow:            ProjectSummaryCard({ project }) → rendu de l'en-tête
-                 (nom, clé, badge statut) → grille de méta (méthodologie,
-                 visibilité) → barre de progression → grille de compteurs
-                 → pied de carte (dates). Aucun appel externe.
+role:            Carte résumé d'un projet Scrum, présentationnelle pure,
+                 refondue avec une palette de couleurs par statut.
+                 Depuis cette version : la grille de compteurs (Features,
+                 Personas, Epics, US, Tasks, Sprints) a été RETIRÉE —
+                 elle migre dans project-detail-content.tsx où chaque
+                 compteur est fusionné avec sa carte de board cliquable
+                 (label + compteur + description + lien). Cette carte
+                 affiche donc : nom, clé, statut (badge + bande latérale),
+                 méthodologie, visibilité, progression colorée, dates.
+                 Composant Server Component (aucun état, aucun effet,
+                 aucun fetch) : il reçoit un objet ProjectSummary typé en
+                 prop. Le prop counts reste dans le type pour compatibilité
+                 avec l'appelant mais n'est plus rendu. Mobile first,
+                 responsive, accessible (aria-label sur la carte, statut
+                 en texte, contrastes respectés).
+ 
+flow:            ProjectSummaryCard({ project, className? }) → rendu de
+                 l'en-tête (bande colorée + nom + clé + badge statut) →
+                 grille de méta (méthodologie, visibilité) → barre de
+                 progression colorée → footer dates. Aucun appel externe.
 
 ecosystem:       Scrum = [
-                   "@/app/scrum/page.tsx",
+                   "@/app/(app)/scrum/projects/[projectId]/project-detail-content.tsx",
                    "@/components/scrum/ProjectSummaryCard.tsx",
                    "@/data/nav.json",
                    "@/data/nav.ts",
+                   "@/lib/scrum/types.ts",
                  ]
-relatedFiles:    ["@/app/scrum/page.tsx",
-                  "@/data/nav.ts",
-                  "@/data/nav.json"]
+relatedFiles:    ["@/app/(app)/scrum/projects/[projectId]/project-detail-content.tsx",
+                  "@/lib/scrum/types.ts",
+                  "@/data/nav.ts"]
 imports:         ["lucide-react", "@/lib/utils",
                   "@/components/ui/badge", "@/components/ui/card",
                   "@/components/ui/progress"]
-exports:         ["ProjectSummaryCard", "ProjectSummary"]
-useBy:           ["@/app/scrum/page.tsx"]
+exports:         ["ProjectSummaryCard", "ProjectSummary",
+                  "ProjectSummaryStatus", "ProjectSummaryMethodology",
+                  "ProjectSummaryVisibility"]
+useBy:           ["@/app/(app)/scrum/projects/[projectId]/project-detail-content.tsx"]
 
-userStories:     ["*en tant qu'utilisateur je veux voir un résumé clair d'un projet",
-                  "*en tant que développeur je veux réutiliser une carte projet dans la liste et la page de présentation"]
+userStories:     ["*en tant qu'utilisateur je veux voir un résumé clair et coloré d'un projet",
+                  "*en tant qu'utilisateur je veux que les compteurs soient fusionnés avec les boards cliquables"]
 status:          wip
 pathChecked:     ✔true
 metaDataChecked: ✔true
-scriptChecked:   ✔true
+scriptChecked:   ✘false
 */
-import {
-  CalendarDays,
-  CircleDot,
-  ClipboardList,
-  GitBranch,
-  Layers,
-  ListTodo,
-  Target,
-  Users,
-} from "lucide-react";
+import { CalendarDays, CircleDot, GitBranch, Target } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -124,16 +119,28 @@ const STATUS_LABEL: Record<ProjectSummaryStatus, string> = {
   CANCELLED: "Annulé",
 };
 
-const STATUS_VARIANT: Record<
-  ProjectSummaryStatus,
-  "default" | "secondary" | "outline" | "destructive"
-> = {
-  PLANNING: "outline",
-  ACTIVE: "default",
-  ON_HOLD: "secondary",
-  COMPLETED: "default",
-  ARCHIVED: "outline",
-  CANCELLED: "destructive",
+const STATUS_BAR: Record<ProjectSummaryStatus, string> = {
+  PLANNING: "bg-blue-500",
+  ACTIVE: "bg-emerald-500",
+  ON_HOLD: "bg-amber-500",
+  COMPLETED: "bg-emerald-600",
+  ARCHIVED: "bg-zinc-400",
+  CANCELLED: "bg-rose-500",
+};
+
+const STATUS_BADGE: Record<ProjectSummaryStatus, string> = {
+  PLANNING:
+    "border-blue-500/30 bg-blue-500/10 text-blue-700 dark:text-blue-300",
+  ACTIVE:
+    "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+  ON_HOLD:
+    "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300",
+  COMPLETED:
+    "border-emerald-600/30 bg-emerald-600/10 text-emerald-700 dark:text-emerald-300",
+  ARCHIVED:
+    "border-zinc-400/30 bg-zinc-400/10 text-zinc-700 dark:text-zinc-300",
+  CANCELLED:
+    "border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300",
 };
 
 const METHODOLOGY_LABEL: Record<ProjectSummaryMethodology, string> = {
@@ -167,38 +174,28 @@ function clampPercent(value: number): number {
   return Math.min(100, Math.max(0, Math.round(value)));
 }
 
-type CounterProps = {
-  icon: React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
-  label: string;
-  value: number;
-};
-
-function Counter({ icon: Icon, label, value }: CounterProps) {
-  return (
-    <div className="flex items-center gap-2 rounded-md border border-border bg-muted/30 px-2 py-1.5">
-      <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-      <div className="flex min-w-0 flex-col">
-        <span className="text-[10px] uppercase tracking-wide text-muted-foreground">
-          {label}
-        </span>
-        <span className="text-sm font-semibold tabular-nums">{value}</span>
-      </div>
-    </div>
-  );
-}
-
 export function ProjectSummaryCard({
   project,
   className,
 }: ProjectSummaryCardProps) {
   const percent = clampPercent(project.progressPercent);
+  const statusBar = STATUS_BAR[project.status];
+  const statusBadge = STATUS_BADGE[project.status];
 
   return (
     <Card
-      className={cn("flex h-full flex-col", className)}
+      className={cn(
+        "relative flex h-full flex-col overflow-hidden border-border/60",
+        className,
+      )}
       aria-label={`Résumé du projet ${project.name}`}
     >
-      <CardHeader className="gap-1">
+      <span
+        aria-hidden
+        className={cn("absolute inset-y-0 left-0 w-1", statusBar)}
+      />
+
+      <CardHeader className="gap-1 pl-5">
         <div className="flex items-start justify-between gap-2">
           <div className="flex min-w-0 flex-col gap-0.5">
             <CardTitle className="truncate text-base">{project.name}</CardTitle>
@@ -206,7 +203,7 @@ export function ProjectSummaryCard({
               {project.key}
             </CardDescription>
           </div>
-          <Badge variant={STATUS_VARIANT[project.status]}>
+          <Badge variant="outline" className={cn("shrink-0", statusBadge)}>
             {STATUS_LABEL[project.status]}
           </Badge>
         </div>
@@ -217,13 +214,13 @@ export function ProjectSummaryCard({
         )}
       </CardHeader>
 
-      <CardContent className="flex flex-1 flex-col gap-3">
+      <CardContent className="flex flex-1 flex-col gap-3 pl-5">
         <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
-          <span className="inline-flex items-center gap-1 rounded-md bg-muted/50 px-1.5 py-0.5">
+          <span className="inline-flex items-center gap-1 rounded-md bg-blue-500/10 px-1.5 py-0.5 text-blue-700 dark:text-blue-300">
             <GitBranch className="size-3" aria-hidden />
             {METHODOLOGY_LABEL[project.methodology]}
           </span>
-          <span className="inline-flex items-center gap-1 rounded-md bg-muted/50 px-1.5 py-0.5">
+          <span className="inline-flex items-center gap-1 rounded-md bg-violet-500/10 px-1.5 py-0.5 text-violet-700 dark:text-violet-300">
             <CircleDot className="size-3" aria-hidden />
             {VISIBILITY_LABEL[project.visibility]}
           </span>
@@ -236,50 +233,21 @@ export function ProjectSummaryCard({
               {percent}%
             </span>
           </div>
-          <Progress value={percent} aria-label="Progression du projet" />
-        </div>
-
-        <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
-          <Counter
-            icon={Layers}
-            label="Features"
-            value={project.counts.features}
-          />
-          <Counter
-            icon={Users}
-            label="Personas"
-            value={project.counts.personas}
-          />
-          <Counter
-            icon={Target}
-            label="Epics"
-            value={project.counts.epics}
-          />
-          <Counter
-            icon={ListTodo}
-            label="US"
-            value={project.counts.userStories}
-          />
-          <Counter
-            icon={ClipboardList}
-            label="Tasks"
-            value={project.counts.tasks}
-          />
-          <Counter
-            icon={CalendarDays}
-            label="Sprints"
-            value={project.counts.sprints}
+          <Progress
+            value={percent}
+            aria-label="Progression du projet"
+            className="bg-blue-500/10 [&>[data-slot=progress-indicator]]:bg-gradient-to-r [&>[data-slot=progress-indicator]]:from-blue-500 [&>[data-slot=progress-indicator]]:to-emerald-500"
           />
         </div>
       </CardContent>
 
-      <CardFooter className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-[11px] text-muted-foreground">
+      <CardFooter className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pl-5 pt-3 text-[11px] text-muted-foreground">
         <span className="inline-flex items-center gap-1">
-          <CalendarDays className="size-3" aria-hidden />
+          <CalendarDays className="size-3 text-blue-500" aria-hidden />
           Début : {formatDate(project.startDate)}
         </span>
         <span className="inline-flex items-center gap-1">
-          <Target className="size-3" aria-hidden />
+          <Target className="size-3 text-amber-500" aria-hidden />
           Cible : {formatDate(project.targetDate)}
         </span>
       </CardFooter>

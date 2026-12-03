@@ -1,21 +1,26 @@
 /*
 path :           app/(app)/scrum/projects/[projectId]/epics/page.tsx
 tag :            ["scrum", "projects", "epics", "page", "server",
-                  "crud"]
+                  "crud", "view-mode"]
 projectId:       <UltimateBaseApp>
-type:            page
+type :           page
 generic:         false
 
 role:            Page epics d'un projet Scrum. Server Component wrapper
-                 avec <Suspense> (requis par Next.js 16 + cacheComponents
-                 pour les routes dynamiques). Le composant enfant
-                 EpicsContent charge l'arbre via loadScrumTree, rend
-                 EpicBoard. Si l'arbre est absent, notFound().
+                 avec <Suspense>. EpicsContent charge l'arbre, calcule le
+                 mode initial, et rend EpicBoard (Client Component) avec
+                 mode + une Server Action inline (handleViewModePersist)
+                 qui appelle updateViewMode. Corrige l'erreur « Event
+                 handlers cannot be passed to Client Component props ».
+                 Si l'arbre est absent, notFound().
 
-flow:            EpicsPage({ params }) → <Suspense fallback> →
-                 EpicsContent(params) → await params → loadScrumTree →
-                 notFound si null → header + EpicBoard scrumId +
-                 initialEpics.
+flow:            EpicsPage({ params }) → <Suspense> → EpicsContent →
+                 await params → loadScrumTree → notFound si null →
+                 readProjectViewMode(tree.project, "list") → header +
+                 <EpicBoard scrumId initialEpics mode
+                 onViewModePersist={handleViewModePersist} /> →
+                 handleViewModePersist (Server Action inline) →
+                 updateViewMode({ scrumId, viewMode }).
 
 ecosystem:       Scrum = [
                    "@/app/(app)/scrum/actions/epic.ts",
@@ -43,9 +48,12 @@ ecosystem:       Scrum = [
                    "@/components/scrum/PersonaBoard.tsx",
                    "@/components/scrum/ProjectForm.tsx",
                    "@/components/scrum/ProjectSummaryCard.tsx",
+                   "@/components/scrum/ScrumSortableView.tsx",
+                   "@/components/scrum/SortableItem.tsx",
                    "@/components/scrum/SprintBoard.tsx",
                    "@/components/scrum/TaskBoard.tsx",
                    "@/components/scrum/UserStoryBoard.tsx",
+                   "@/components/scrum/ViewModeToggle.tsx",
                    "@/lib/scrum/access.ts",
                    "@/lib/scrum/defaults.ts",
                    "@/lib/scrum/json-io.ts",
@@ -53,30 +61,41 @@ ecosystem:       Scrum = [
                    "@/lib/scrum/queries.ts",
                    "@/lib/scrum/schema.ts",
                    "@/lib/scrum/types.ts",
+                   "@/lib/scrum/use-reorderable-list.ts",
+                   "@/lib/scrum/use-view-mode.ts",
+                   "@/lib/scrum/view-mode.ts",
                  ]
 relatedFiles:    ["@/lib/scrum/queries.ts",
+                  "@/lib/scrum/view-mode.ts",
                   "@/components/scrum/EpicBoard.tsx",
-                  "@/app/(app)/scrum/projects/[projectId]/page.tsx",
-                  "@/app/(app)/scrum/projects/[projectId]/project-detail-content.tsx"]
+                  "@/app/(app)/scrum/actions/project.ts",
+                  "@/lib/scrum/types.ts",
+                  "@/app/(app)/scrum/projects/[projectId]/page.tsx"]
 imports:         ["react", "next/navigation", "next/link", "lucide-react",
-                  "@/lib/scrum/queries",
+                  "@/lib/scrum/queries", "@/lib/scrum/view-mode",
+                  "@/app/(app)/scrum/actions/project",
                   "@/components/scrum/EpicBoard",
+                  "@/lib/scrum/types",
                   "@/components/ui/button"]
 exports:         ["default"]
 useBy:           ["@/app/(app)/scrum/projects/[projectId]/project-detail-content.tsx"]
 
-userStories:     ["*en tant qu'utilisateur je veux gérer les epics d'un projet"]
+userStories:     ["*en tant qu'utilisateur je veux gérer les epics d'un projet",
+                  "*en tant qu'utilisateur je veux choisir mon mode d'affichage"]
 status:          wip
 pathChecked:     ✔true
 metaDataChecked: ✔true
-scriptChecked:   ✔true
+scriptChecked:   ✘false
 */
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { loadScrumTree } from "@/lib/scrum/queries";
+import { readProjectViewMode } from "@/lib/scrum/view-mode";
+import { updateViewMode } from "@/app/(app)/scrum/actions/project";
 import { EpicBoard } from "@/components/scrum/EpicBoard";
+import type { ViewMode } from "@/lib/scrum/types";
 import { Button } from "@/components/ui/button";
 
 async function EpicsContent({
@@ -87,6 +106,14 @@ async function EpicsContent({
   const { projectId } = await params;
   const tree = await loadScrumTree(projectId);
   if (!tree) notFound();
+
+  const initialMode = readProjectViewMode(tree.project, "list");
+
+  async function handleViewModePersist(next: ViewMode) {
+    "use server";
+    const r = await updateViewMode({ scrumId: projectId, viewMode: next });
+    return r.ok ? { ok: true } : { ok: false, error: r.error };
+  }
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-8">
@@ -108,7 +135,12 @@ async function EpicsContent({
           Regrouper les user stories en epics.
         </p>
       </header>
-      <EpicBoard scrumId={projectId} initialEpics={tree.epics} />
+      <EpicBoard
+        scrumId={projectId}
+        initialEpics={tree.epics}
+        mode={initialMode}
+        onViewModePersist={handleViewModePersist}
+      />
     </div>
   );
 }

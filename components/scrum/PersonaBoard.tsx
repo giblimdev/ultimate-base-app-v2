@@ -1,25 +1,34 @@
 /*
 path :           components/scrum/PersonaBoard.tsx
-tag :            ["scrum", "persona", "board", "crud", "client", "json"]
+tag :            ["scrum", "persona", "board", "crud", "client", "json",
+                  "view-mode", "dnd"]
 projectId:       <UltimateBaseApp>
-type:            component
+type :           component
 generic:         false
 
 role:            Board CRUD des personas d'un projet Scrum. Composant
-                 client ("use client" justifié par useState/useEffect et
-                 les handlers de formulaire). Formulaire ajout (name,
-                 role, goals, frustrations), édition inline, suppression,
-                 JsonEditor permissif (accepte JSON complet avec
-                 id/position OU JSON simplifié sans id/position). Appelle
-                 addPersona / updatePersona / removePersona puis
-                 router.refresh().
+                 client. Formulaire ajout, édition inline, suppression,
+                 JsonEditor permissif, toolbar sticky + DnD vertical
+                 (list/grid) via ScrumSortableView branché sur
+                 reorderPersonas + persistance du mode via updateViewMode.
+                 Depuis cette version : plus de state local `personas` ni
+                 de useEffect de synchronisation (React 19 : setState dans
+                 un effect = render en cascade). Le rendu lit directement
+                 `initialPersonas` ; après chaque mutation,
+                 `router.refresh()` remonte le composant avec les nouvelles
+                 props. Conserve intégralement le CRUD et le JsonEditor
+                 existants.
+                 "use client" justifié : handlers, DndContext via
+                 ScrumSortableView.
 
-flow:            PersonaBoard({ scrumId, initialPersonas }) →
-                 useState(personas) → formulaire ajout → addPersona →
+flow:            PersonaBoard({ scrumId, initialPersonas, mode,
+                 onViewModePersist }) → formulaire ajout → addPersona →
+                 router.refresh() (remonte avec nouvelles props) →
+                 ScrumSortableView (items=initialPersonas,
+                 renderItem=PersonaItem) → DnD → reorderPersonas →
                  router.refresh() → édition inline → updatePersona →
                  suppression → removePersona → JsonEditor → onApply →
-                 boucle add/update (si item.id existe → update, sinon →
-                 add) → router.refresh().
+                 boucle add/update → router.refresh().
 
 ecosystem:       Scrum = [
                    "@/app/(app)/scrum/actions/epic.ts",
@@ -47,9 +56,13 @@ ecosystem:       Scrum = [
                    "@/components/scrum/PersonaBoard.tsx",
                    "@/components/scrum/ProjectForm.tsx",
                    "@/components/scrum/ProjectSummaryCard.tsx",
+                   "@/components/scrum/ScrumSortableView.tsx",
+                   "@/components/scrum/SortableItem.tsx",
                    "@/components/scrum/SprintBoard.tsx",
                    "@/components/scrum/TaskBoard.tsx",
                    "@/components/scrum/UserStoryBoard.tsx",
+                   "@/components/scrum/ViewModeToggle.tsx",
+                   "@/components/scrum/items/PersonaItem.tsx",
                    "@/lib/scrum/access.ts",
                    "@/lib/scrum/defaults.ts",
                    "@/lib/scrum/json-io.ts",
@@ -57,28 +70,36 @@ ecosystem:       Scrum = [
                    "@/lib/scrum/queries.ts",
                    "@/lib/scrum/schema.ts",
                    "@/lib/scrum/types.ts",
+                   "@/lib/scrum/use-reorderable-list.ts",
+                   "@/lib/scrum/use-view-mode.ts",
+                   "@/lib/scrum/view-mode.ts",
                  ]
 relatedFiles:    ["@/app/(app)/scrum/actions/persona.ts",
+                  "@/components/scrum/ScrumSortableView.tsx",
+                  "@/components/scrum/items/PersonaItem.tsx",
                   "@/lib/scrum/schema.ts",
-                  "@/lib/scrum/types.ts",
-                  "@/components/scrum/JsonEditor.tsx"]
+                  "@/lib/scrum/types.ts"]
 imports:         ["react", "next/navigation", "lucide-react",
                   "@/app/(app)/scrum/actions/persona",
                   "@/lib/scrum/types", "@/lib/scrum/schema",
                   "@/components/scrum/JsonEditor",
+                  "@/components/scrum/ScrumSortableView",
+                  "@/components/scrum/items/PersonaItem",
                   "@/components/ui/button", "@/components/ui/input",
                   "@/components/ui/label", "@/components/ui/card",
                   "@/components/ui/textarea"]
-exports:         ["PersonaBoard"]
+exports:         ["PersonaBoard", "PersonaBoardProps"]
 useBy:           ["@/app/(app)/scrum/projects/[projectId]/personas/page.tsx"]
 
 userStories:     ["*en tant qu'utilisateur je veux gérer les personas d'un projet",
+                  "*en tant qu'utilisateur je veux basculer list/grid et réordonner par DnD",
                   "*en tant qu'utilisateur je veux ajouter des personas en collant un JSON simplifié"]
 status:          wip
 pathChecked:     ✔true
 metaDataChecked: ✔true
-scriptChecked:   ✔true
+scriptChecked:   ✘false
 */
+
 "use client";
 
 import * as React from "react";
@@ -88,32 +109,38 @@ import {
   addPersona,
   updatePersona,
   removePersona,
+  reorderPersonas,
 } from "@/app/(app)/scrum/actions/persona";
-import type { Persona } from "@/lib/scrum/types";
+import type { Persona, ViewMode } from "@/lib/scrum/types";
 import {
   personaImportArraySchema,
   type PersonaImport,
 } from "@/lib/scrum/schema";
 import { JsonEditor } from "@/components/scrum/JsonEditor";
+import { ScrumSortableView } from "@/components/scrum/ScrumSortableView";
+import { PersonaItem } from "@/components/scrum/items/PersonaItem";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
-type PersonaBoardProps = {
+export type PersonaBoardProps = {
   scrumId: string;
   initialPersonas: Persona[];
+  mode: ViewMode;
+  onViewModePersist: (
+    next: ViewMode,
+  ) => Promise<{ ok: boolean; error?: string }>;
 };
 
-export function PersonaBoard({ scrumId, initialPersonas }: PersonaBoardProps) {
+export function PersonaBoard({
+  scrumId,
+  initialPersonas,
+  mode,
+  onViewModePersist,
+}: PersonaBoardProps) {
   const router = useRouter();
-  const [personas, setPersonas] = React.useState<Persona[]>(initialPersonas);
   const [pending, setPending] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
@@ -127,8 +154,6 @@ export function PersonaBoard({ scrumId, initialPersonas }: PersonaBoardProps) {
   const [editRole, setEditRole] = React.useState("");
   const [editGoals, setEditGoals] = React.useState("");
   const [editFrustrations, setEditFrustrations] = React.useState("");
-
-  React.useEffect(() => setPersonas(initialPersonas), [initialPersonas]);
 
   const run = async (fn: () => Promise<{ ok: boolean; error?: string }>) => {
     setPending(true);
@@ -211,7 +236,7 @@ export function PersonaBoard({ scrumId, initialPersonas }: PersonaBoardProps) {
     try {
       for (const item of list) {
         const exists = item.id
-          ? personas.some((p) => p.id === item.id)
+          ? initialPersonas.some((p) => p.id === item.id)
           : false;
         if (exists && item.id) {
           await updatePersona({
@@ -310,112 +335,92 @@ export function PersonaBoard({ scrumId, initialPersonas }: PersonaBoardProps) {
         </CardContent>
       </Card>
 
-      <div className="flex flex-col gap-2">
-        {personas.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            Aucun persona pour l&apos;instant.
-          </p>
-        ) : (
-          personas
-            .slice()
-            .sort((a, b) => a.position - b.position)
-            .map((persona) => (
-              <Card key={persona.id}>
-                <CardContent className="flex flex-col gap-2 p-3">
-                  {editingId === persona.id ? (
-                    <div className="flex flex-col gap-2">
-                      <Input
-                        value={editName}
-                        onChange={(e) => setEditName(e.target.value)}
-                        disabled={pending}
-                      />
-                      <Input
-                        value={editRole}
-                        onChange={(e) => setEditRole(e.target.value)}
-                        disabled={pending}
-                      />
-                      <Textarea
-                        value={editGoals}
-                        onChange={(e) => setEditGoals(e.target.value)}
-                        rows={2}
-                        disabled={pending}
-                      />
-                      <Textarea
-                        value={editFrustrations}
-                        onChange={(e) => setEditFrustrations(e.target.value)}
-                        rows={2}
-                        disabled={pending}
-                      />
-                      <div className="flex gap-2">
-                        <Button
-                          size="xs"
-                          onClick={() => handleUpdate(persona.id)}
-                          disabled={pending}
-                        >
-                          <Check className="size-3" aria-hidden />
-                          Enregistrer
-                        </Button>
-                        <Button
-                          size="xs"
-                          variant="outline"
-                          onClick={cancelEdit}
-                          disabled={pending}
-                        >
-                          <X className="size-3" aria-hidden />
-                          Annuler
-                        </Button>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex flex-col gap-0.5">
-                        <span className="text-sm font-medium">
-                          {persona.name} — {persona.role}
-                        </span>
-                        {persona.goals && (
-                          <span className="text-xs text-muted-foreground">
-                            Objectifs : {persona.goals}
-                          </span>
-                        )}
-                        {persona.frustrations && (
-                          <span className="text-xs text-muted-foreground">
-                            Frustrations : {persona.frustrations}
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex gap-1">
-                        <Button
-                          size="icon-xs"
-                          variant="ghost"
-                          onClick={() => startEdit(persona)}
-                          disabled={pending}
-                          aria-label="Éditer"
-                        >
-                          <Pencil className="size-3" aria-hidden />
-                        </Button>
-                        <Button
-                          size="icon-xs"
-                          variant="ghost"
-                          onClick={() => handleRemove(persona.id)}
-                          disabled={pending}
-                          aria-label="Supprimer"
-                        >
-                          <Trash2 className="size-3" aria-hidden />
-                        </Button>
-                      </div>
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-            ))
-        )}
-      </div>
+      <ScrumSortableView
+        items={initialPersonas}
+        initialMode={mode}
+        onReorder={async (ids) => {
+          const r = await reorderPersonas(scrumId, ids);
+          return r.ok ? { ok: true } : { ok: false, error: r.error };
+        }}
+        onViewModePersist={onViewModePersist}
+        renderItem={(persona) =>
+          editingId === persona.id ? (
+            <div className="flex flex-col gap-2">
+              <Input
+                value={editName}
+                onChange={(e) => setEditName(e.target.value)}
+                disabled={pending}
+              />
+              <Input
+                value={editRole}
+                onChange={(e) => setEditRole(e.target.value)}
+                disabled={pending}
+              />
+              <Textarea
+                value={editGoals}
+                onChange={(e) => setEditGoals(e.target.value)}
+                rows={2}
+                disabled={pending}
+              />
+              <Textarea
+                value={editFrustrations}
+                onChange={(e) => setEditFrustrations(e.target.value)}
+                rows={2}
+                disabled={pending}
+              />
+              <div className="flex gap-2">
+                <Button
+                  size="xs"
+                  onClick={() => handleUpdate(persona.id)}
+                  disabled={pending}
+                >
+                  <Check className="size-3" aria-hidden />
+                  Enregistrer
+                </Button>
+                <Button
+                  size="xs"
+                  variant="outline"
+                  onClick={cancelEdit}
+                  disabled={pending}
+                >
+                  <X className="size-3" aria-hidden />
+                  Annuler
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex items-start justify-between gap-2">
+              <PersonaItem persona={persona} />
+              <div className="flex gap-1">
+                <Button
+                  size="icon-xs"
+                  variant="ghost"
+                  onClick={() => startEdit(persona)}
+                  disabled={pending}
+                  aria-label="Éditer"
+                >
+                  <Pencil className="size-3" aria-hidden />
+                </Button>
+                <Button
+                  size="icon-xs"
+                  variant="ghost"
+                  onClick={() => handleRemove(persona.id)}
+                  disabled={pending}
+                  aria-label="Supprimer"
+                >
+                  <Trash2 className="size-3" aria-hidden />
+                </Button>
+              </div>
+            </div>
+          )
+        }
+      />
 
       <JsonEditor<PersonaImport[]>
+        key={JSON.stringify(initialPersonas)}
         label="Coller un JSON pour ajouter/modifier des personas (id/position optionnels)"
-        value={personas}
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        schema={personaImportArraySchema as any}
+        value={initialPersonas}
+        schema={personaImportArraySchema as never}
         onApply={handleJsonApply}
         disabled={pending}
       />
