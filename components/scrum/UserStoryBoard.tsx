@@ -1,7 +1,7 @@
 /*
 path :           components/scrum/UserStoryBoard.tsx
 tag :            ["scrum", "user-story", "us", "board", "crud", "client",
-                  "json", "view-mode", "dnd", "kanban"]
+                  "json", "view-mode", "dnd", "kanban", "colors"]
 projectId:       <UltimateBaseApp>
 type :           component
 generic:         false
@@ -20,6 +20,11 @@ role:            Board CRUD des user stories d'un projet Scrum. Composant
                  props. Conserve intégralement le CRUD et le JsonEditor
                  existants. Reçoit epics et sprints pour les selects de
                  rattachement.
+                 NOUVEAU : chaque carte reçoit une couleur cyclique stable
+                 (via itemColorById(us.id), hash sur l'id) — bordure
+                 gauche épaisse colorée + hover du bouton Éditer coloré.
+                 La couleur ne change pas lors d'un réordonnancement DnD
+                 (contrairement à un index de position).
                  "use client" justifié : handlers, DndContext via
                  ScrumSortableView.
 
@@ -27,8 +32,8 @@ flow:            UserStoryBoard({ scrumId, initialUserStories, epics,
                  sprints, mode, onViewModePersist }) → formulaire ajout →
                  addUserStory → router.refresh() (remonte avec nouvelles
                  props) → ScrumSortableView (items=initialUserStories,
-                 renderItem=UserStoryItem, allowKanban,
-                 renderKanban=UserStoryKanbanBoard) → DnD →
+                 renderItem=UserStoryItem + bordure colorée,
+                 allowKanban, renderKanban=UserStoryKanbanBoard) → DnD →
                  reorderUserStories → router.refresh() → édition inline →
                  updateUserStory → suppression → removeUserStory →
                  JsonEditor → onApply → boucle add/update →
@@ -70,6 +75,7 @@ ecosystem:       Scrum = [
                    "@/components/scrum/items/UserStoryItem.tsx",
                    "@/lib/scrum/access.ts",
                    "@/lib/scrum/defaults.ts",
+                   "@/lib/scrum/item-colors.ts",
                    "@/lib/scrum/json-io.ts",
                    "@/lib/scrum/mutations.ts",
                    "@/lib/scrum/queries.ts",
@@ -83,11 +89,14 @@ relatedFiles:    ["@/app/(app)/scrum/actions/us.ts",
                   "@/components/scrum/ScrumSortableView.tsx",
                   "@/components/scrum/items/UserStoryItem.tsx",
                   "@/components/scrum/UserStoryKanbanBoard.tsx",
+                  "@/lib/scrum/item-colors.ts",
                   "@/lib/scrum/schema.ts",
-                  "@/lib/scrum/types.ts"]
+                  "@/lib/scrum/types.ts",
+                  "@/lib/utils.ts"]
 imports:         ["react", "next/navigation", "lucide-react",
                   "@/app/(app)/scrum/actions/us",
                   "@/lib/scrum/types", "@/lib/scrum/schema",
+                  "@/lib/scrum/item-colors", "@/lib/utils",
                   "@/components/scrum/JsonEditor",
                   "@/components/scrum/ScrumSortableView",
                   "@/components/scrum/items/UserStoryItem",
@@ -100,11 +109,12 @@ useBy:           ["@/app/(app)/scrum/projects/[projectId]/us/page.tsx"]
 
 userStories:     ["*en tant qu'utilisateur je veux gérer les US d'un projet",
                   "*en tant qu'utilisateur je veux basculer list/grid/kanban et réordonner par DnD",
-                  "*en tant qu'utilisateur je veux ajouter des US en collant un JSON simplifié"]
+                  "*en tant qu'utilisateur je veux ajouter des US en collant un JSON simplifié",
+                  "*en tant qu'utilisateur je veux distinguer chaque US par sa bordure colorée"]
 status:          wip
 pathChecked:     ✔true
 metaDataChecked: ✔true
-scriptChecked:   ✘false
+scriptChecked:   ✔true
 */
 
 "use client";
@@ -123,6 +133,8 @@ import {
   userStoryImportArraySchema,
   type UserStoryImport,
 } from "@/lib/scrum/schema";
+import { itemColorById } from "@/lib/scrum/item-colors";
+import { cn } from "@/lib/utils";
 import { JsonEditor } from "@/components/scrum/JsonEditor";
 import { ScrumSortableView } from "@/components/scrum/ScrumSortableView";
 import { UserStoryItem } from "@/components/scrum/items/UserStoryItem";
@@ -414,7 +426,7 @@ export function UserStoryBoard({
                 disabled={pending}
               />
             </div>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <div className="flex flex-col gap-1.5">
                 <Label>Epic</Label>
                 <Select
@@ -454,7 +466,7 @@ export function UserStoryBoard({
                 </Select>
               </div>
             </div>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="us-points">Points</Label>
                 <Input
@@ -533,8 +545,10 @@ export function UserStoryBoard({
           return r.ok ? { ok: true } : { ok: false, error: r.error };
         }}
         onViewModePersist={onViewModePersist}
-        renderItem={(us) =>
-          editingId === us.id ? (
+        renderItem={(us) => {
+          const color = itemColorById(us.id);
+
+          return editingId === us.id ? (
             <div className="flex flex-col gap-2">
               <Input
                 value={editTitle}
@@ -556,7 +570,7 @@ export function UserStoryBoard({
                 onChange={(e) => setEditSoThat(e.target.value)}
                 disabled={pending}
               />
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <Select
                   value={editEpicId}
                   onValueChange={(v) => setEditEpicId(v ?? "__none__")}
@@ -590,7 +604,7 @@ export function UserStoryBoard({
                   </SelectContent>
                 </Select>
               </div>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                 <Input
                   type="number"
                   min={0}
@@ -652,15 +666,23 @@ export function UserStoryBoard({
               </div>
             </div>
           ) : (
-            <div className="flex items-start justify-between gap-2">
-              <UserStoryItem userStory={us} />
-              <div className="flex gap-1">
+            <div
+              className={cn(
+                "flex items-start justify-between gap-2 rounded-md border border-border/60 bg-card/40 py-1.5 pr-1 pl-3",
+                color.borderL,
+              )}
+            >
+              <div className="min-w-0 flex-1">
+                <UserStoryItem userStory={us} />
+              </div>
+              <div className="flex shrink-0 gap-1">
                 <Button
                   size="icon-xs"
                   variant="ghost"
                   onClick={() => startEdit(us)}
                   disabled={pending}
                   aria-label="Éditer"
+                  className={cn(color.text, "hover:bg-current/10")}
                 >
                   <Pencil className="size-3" aria-hidden />
                 </Button>
@@ -670,13 +692,14 @@ export function UserStoryBoard({
                   onClick={() => handleRemove(us.id)}
                   disabled={pending}
                   aria-label="Supprimer"
+                  className="hover:bg-rose-500/10 hover:text-rose-700 dark:hover:text-rose-300"
                 >
                   <Trash2 className="size-3" aria-hidden />
                 </Button>
               </div>
             </div>
-          )
-        }
+          );
+        }}
       />
 
       <JsonEditor<UserStoryImport[]>

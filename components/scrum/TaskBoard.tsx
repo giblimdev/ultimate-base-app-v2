@@ -1,7 +1,7 @@
 /*
 path :           components/scrum/TaskBoard.tsx
 tag :            ["scrum", "task", "board", "crud", "client", "json",
-                  "view-mode", "dnd", "kanban"]
+                  "view-mode", "dnd", "kanban", "colors"]
 projectId:       <UltimateBaseApp>
 type :           component
 generic:         false
@@ -19,6 +19,13 @@ role:            Board CRUD des tâches d'un projet Scrum. Composant client.
                  nouvelles props. Conserve intégralement le CRUD et le
                  JsonEditor existants. Reçoit userStories pour le select
                  de rattachement.
+                 NOUVEAU : chaque carte reçoit une couleur cyclique stable
+                 (via itemColorById(task.id), hash sur l'id) — bordure
+                 gauche épaisse colorée + hover du bouton Supprimer
+                 inchangé (rose destructif). La couleur ne change pas lors
+                 d'un réordonnancement DnD (contrairement à un index de
+                 position). Le toggle done est fusionné dans la carte
+                 colorée (bouton + zone texte).
                  "use client" justifié : handlers, DndContext via
                  ScrumSortableView.
 
@@ -26,11 +33,11 @@ flow:            TaskBoard({ scrumId, initialTasks, userStories, mode,
                  onViewModePersist }) → formulaire ajout → addTask →
                  router.refresh() (remonte avec nouvelles props) →
                  ScrumSortableView (items=initialTasks,
-                 renderItem=TaskItem, allowKanban,
+                 renderItem=TaskItem + bordure colorée, allowKanban,
                  renderKanban=TaskKanbanBoard) → DnD → reorderTasks →
-                 router.refresh() → toggle done → updateTask → suppression
-                 → removeTask → JsonEditor → onApply → boucle add/update →
-                 router.refresh().
+                 router.refresh() → toggle done → updateTask →
+                 suppression → removeTask → JsonEditor → onApply →
+                 boucle add/update → router.refresh().
 
 ecosystem:       Scrum = [
                    "@/app/(app)/scrum/actions/epic.ts",
@@ -68,6 +75,7 @@ ecosystem:       Scrum = [
                    "@/components/scrum/items/TaskItem.tsx",
                    "@/lib/scrum/access.ts",
                    "@/lib/scrum/defaults.ts",
+                   "@/lib/scrum/item-colors.ts",
                    "@/lib/scrum/json-io.ts",
                    "@/lib/scrum/mutations.ts",
                    "@/lib/scrum/queries.ts",
@@ -81,11 +89,14 @@ relatedFiles:    ["@/app/(app)/scrum/actions/task.ts",
                   "@/components/scrum/ScrumSortableView.tsx",
                   "@/components/scrum/items/TaskItem.tsx",
                   "@/components/scrum/TaskKanbanBoard.tsx",
+                  "@/lib/scrum/item-colors.ts",
                   "@/lib/scrum/schema.ts",
-                  "@/lib/scrum/types.ts"]
+                  "@/lib/scrum/types.ts",
+                  "@/lib/utils.ts"]
 imports:         ["react", "next/navigation", "lucide-react",
                   "@/app/(app)/scrum/actions/task",
                   "@/lib/scrum/types", "@/lib/scrum/schema",
+                  "@/lib/scrum/item-colors", "@/lib/utils",
                   "@/components/scrum/JsonEditor",
                   "@/components/scrum/ScrumSortableView",
                   "@/components/scrum/items/TaskItem",
@@ -98,11 +109,12 @@ useBy:           ["@/app/(app)/scrum/projects/[projectId]/tasks/page.tsx"]
 
 userStories:     ["*en tant qu'utilisateur je veux gérer les tâches d'un projet",
                   "*en tant qu'utilisateur je veux basculer list/grid/kanban et réordonner par DnD",
-                  "*en tant qu'utilisateur je veux ajouter des tâches en collant un JSON simplifié"]
+                  "*en tant qu'utilisateur je veux ajouter des tâches en collant un JSON simplifié",
+                  "*en tant qu'utilisateur je veux distinguer chaque tâche par sa bordure colorée"]
 status:          wip
 pathChecked:     ✔true
 metaDataChecked: ✔true
-scriptChecked:   ✘false
+scriptChecked:   ✔true
 */
 
 "use client";
@@ -118,6 +130,8 @@ import {
 } from "@/app/(app)/scrum/actions/task";
 import type { Task, UserStory, ViewMode } from "@/lib/scrum/types";
 import { taskImportArraySchema, type TaskImport } from "@/lib/scrum/schema";
+import { itemColorById } from "@/lib/scrum/item-colors";
+import { cn } from "@/lib/utils";
 import { JsonEditor } from "@/components/scrum/JsonEditor";
 import { ScrumSortableView } from "@/components/scrum/ScrumSortableView";
 import { TaskItem } from "@/components/scrum/items/TaskItem";
@@ -305,37 +319,48 @@ export function TaskBoard({
           return r.ok ? { ok: true } : { ok: false, error: r.error };
         }}
         onViewModePersist={onViewModePersist}
-        renderItem={(task) => (
-          <div className="flex items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={() => toggleDone(task)}
-              disabled={pending}
-              className="flex items-center gap-2 text-left"
-              aria-label={task.done ? "Marquer non faite" : "Marquer faite"}
+        renderItem={(task) => {
+          const color = itemColorById(task.id);
+
+          return (
+            <div
+              className={cn(
+                "flex items-center justify-between gap-2 rounded-md border border-border/60 bg-card/40 py-1.5 pr-1 pl-3",
+                color.borderL,
+              )}
             >
-              <span
-                className={`inline-flex size-4 items-center justify-center rounded border ${
-                  task.done
-                    ? "bg-primary text-primary-foreground border-primary"
-                    : "border-border"
-                }`}
+              <button
+                type="button"
+                onClick={() => toggleDone(task)}
+                disabled={pending}
+                className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                aria-label={task.done ? "Marquer non faite" : "Marquer faite"}
               >
-                {task.done && <Check className="size-3" aria-hidden />}
-              </span>
-              <TaskItem task={task} />
-            </button>
-            <Button
-              size="icon-xs"
-              variant="ghost"
-              onClick={() => handleRemove(task.id)}
-              disabled={pending}
-              aria-label="Supprimer"
-            >
-              <Trash2 className="size-3" aria-hidden />
-            </Button>
-          </div>
-        )}
+                <span
+                  className={cn(
+                    "inline-flex size-4 shrink-0 items-center justify-center rounded border",
+                    task.done
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "border-border",
+                  )}
+                >
+                  {task.done && <Check className="size-3" aria-hidden />}
+                </span>
+                <TaskItem task={task} />
+              </button>
+              <Button
+                size="icon-xs"
+                variant="ghost"
+                onClick={() => handleRemove(task.id)}
+                disabled={pending}
+                aria-label="Supprimer"
+                className="shrink-0 hover:bg-rose-500/10 hover:text-rose-700 dark:hover:text-rose-300"
+              >
+                <Trash2 className="size-3" aria-hidden />
+              </Button>
+            </div>
+          );
+        }}
       />
 
       <JsonEditor<TaskImport[]>

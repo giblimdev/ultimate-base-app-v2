@@ -17,15 +17,24 @@ role:            Board DnD réutilisable pour les 3 flux Scrum (Tasks → US,
                  colonne, gère le drag visuel (opacité, curseur) et les
                  erreurs. Après chaque move/reorder réussi, appelle
                  router.refresh() pour recharger les données serveur.
- 
+                 Depuis cette version : un id STABLE est fourni au
+                 <DndContext> via React.useId() (contractuel SSR/CSR)
+                 afin d'éviter l'erreur d'hydratation
+                 « aria-describedby="DndDescribedBy-0" vs -13 » causée
+                 par le compteur interne de dnd-kit qui diverge entre
+                 serveur et client. Si DndBoard est rendu plusieurs
+                 fois sur la même page, chaque instance obtient un id
+                 distinct (useId garantit l'unicité par arbre).
+
 flow:            DndBoard({ items, columns, onMove, onReorder }) →
-                 DndContext (PointerSensor + KeyboardSensor) → pour
-                 chaque colonne : SortableColumn (useDroppable +
+                 const dndId = React.useId() →
+                 DndContext id={dndId} (PointerSensor + KeyboardSensor) →
+                 pour chaque colonne : SortableColumn (useDroppable +
                  SortableContext) → pour chaque item : SortableItem
                  (useSortable) → onDragEnd(event) → si même colonne :
-                 onReorder(itemId, newOrder) + router.refresh() ; sinon
-                 onMove(itemId, targetColumnId) puis onReorder(itemId,
-                 newOrder) + router.refresh().
+                 onReorder(columnId, newOrder) + router.refresh() ;
+                 sinon onMove(itemId, targetColumnId) puis
+                 onReorder(targetColumnId, newOrder) + router.refresh().
 
 ecosystem:       Scrum = [
                    "@/app/(app)/scrum/actions/dnd.ts",
@@ -54,6 +63,7 @@ ecosystem:       Scrum = [
                    "@/components/scrum/FeatureBoard.tsx",
                    "@/components/scrum/JsonEditor.tsx",
                    "@/components/scrum/PersonaBoard.tsx",
+                   "@/components/scrum/ProjectDndBoards.tsx",
                    "@/components/scrum/ProjectForm.tsx",
                    "@/components/scrum/ProjectSummaryCard.tsx",
                    "@/components/scrum/SprintBoard.tsx",
@@ -71,7 +81,7 @@ relatedFiles:    ["@/app/(app)/scrum/actions/dnd.ts"]
 imports:         ["react", "next/navigation", "@dnd-kit/core",
                   "@dnd-kit/sortable", "@dnd-kit/utilities",
                   "@/components/ui/card"]
-exports:         ["DndBoard", "DndItem", "DndColumn"]
+exports:         ["DndBoard", "DndItem", "DndColumn", "DndBoardProps"]
 useBy:           ["@/app/(app)/scrum/projects/[projectId]/dnd/page.tsx"]
 
 userStories:     ["*en tant qu'utilisateur je veux glisser-déposer mes entités entre colonnes",
@@ -115,7 +125,7 @@ export type DndColumn = {
   label: string;
 };
 
-type DndBoardProps = {
+export type DndBoardProps = {
   items: DndItem[];
   columns: DndColumn[];
   onMove: (itemId: string, targetColumnId: string) => Promise<void>;
@@ -212,6 +222,13 @@ export function DndBoard({
   const [error, setError] = React.useState<string | null>(null);
   const [pending, setPending] = React.useState(false);
 
+  // ⚠️ CORRECTION HYDRATATION dnd-kit :
+  // Sans id explicite, dnd-kit génère des `aria-describedby="DndDescribedBy-N"`
+  // via un compteur interne qui diffère entre serveur et client (SSR vs CSR),
+  // ce qui déclenche « A tree hydrated but some attributes ... didn't match ».
+  // React.useId() produit un identifiant STABLE et identique en SSR/CSR.
+  const dndId = React.useId();
+
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor),
@@ -301,7 +318,7 @@ export function DndBoard({
           {error}
         </div>
       )}
-      <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
+      <DndContext id={dndId} sensors={sensors} onDragEnd={handleDragEnd}>
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
           {columns.map((col) => (
             <SortableColumn
