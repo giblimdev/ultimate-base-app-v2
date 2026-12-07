@@ -21,7 +21,7 @@ en-tête `/* */` + code. Aucun placeholder (`// ...`, `// TODO`, `//`).
 Avant toute génération ou modification d’un script, analyser l’architecture et les scripts existants pertinents afin d’identifier les composants, fonctions, types, actions, stores, validations et conventions à réutiliser ou à étendre.Tout nouveau script doit s'intégrer à l'architecture existante du projet.
 
 Il ne doit pas être conçu comme un module autonome ou selon une architecture parallèle.
-
+je veux cree app/genesis qui 
 Avant de créer un nouveau script, vérifier lorsque pertinent les éléments existants pouvant être réutilisés, étendus ou complétés :
 
 composants UI et composants métier ;
@@ -29,7 +29,7 @@ helpers et utilitaires ;
 Server Actions ;
 validations Zod ;
 stores ;
-types et modèles ;
+types et modèles ; 
 constantes et configurations ;
 conventions d'import/export ;
 conventions de nommage et d'organisation des fichiers ;

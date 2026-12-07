@@ -25,6 +25,11 @@ role:            Board CRUD des user stories d'un projet Scrum. Composant
                  gauche épaisse colorée + hover du bouton Éditer coloré.
                  La couleur ne change pas lors d'un réordonnancement DnD
                  (contrairement à un index de position).
+                 COULEURS : palette emerald pour le board (carte du
+                 formulaire, pastille d'icône, focus ring des champs et
+                 des selects, boutons Ajouter / Enregistrer), cohérente
+                 avec l'accent « User Stories » du hub projet. Bandeau
+                 d'erreur en rose. Aucune modification de logique.
                  "use client" justifié : handlers, DndContext via
                  ScrumSortableView.
 
@@ -110,11 +115,12 @@ useBy:           ["@/app/(app)/scrum/projects/[projectId]/us/page.tsx"]
 userStories:     ["*en tant qu'utilisateur je veux gérer les US d'un projet",
                   "*en tant qu'utilisateur je veux basculer list/grid/kanban et réordonner par DnD",
                   "*en tant qu'utilisateur je veux ajouter des US en collant un JSON simplifié",
-                  "*en tant qu'utilisateur je veux distinguer chaque US par sa bordure colorée"]
+                  "*en tant qu'utilisateur je veux distinguer chaque US par sa bordure colorée",
+                  "*en tant qu'utilisateur je veux un board coloré cohérent avec le hub"]
 status:          wip
 pathChecked:     ✔true
-metaDataChecked: ✔true
-scriptChecked:   ✔true
+metaDataChecked: ✘false
+scriptChecked:   ✘false
 */
 
 "use client";
@@ -378,14 +384,19 @@ export function UserStoryBoard({
   return (
     <div className="flex flex-col gap-6">
       {error && (
-        <div className="rounded-md border border-destructive/40 bg-destructive/5 p-2 text-xs text-destructive">
+        <div className="rounded-md border border-rose-500/40 bg-rose-500/5 p-2 text-xs text-rose-700 dark:text-rose-400">
           {error}
         </div>
       )}
 
-      <Card>
+      <Card className="border-emerald-500/20 bg-emerald-500/[0.02]">
         <CardHeader>
-          <CardTitle className="text-sm">Ajouter une user story</CardTitle>
+          <CardTitle className="flex items-center gap-2 text-sm">
+            <span className="flex size-6 items-center justify-center rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+              <Plus className="size-3.5" aria-hidden />
+            </span>
+            Ajouter une user story
+          </CardTitle>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleAdd} className="flex flex-col gap-3">
@@ -396,6 +407,7 @@ export function UserStoryBoard({
                 value={newTitle}
                 onChange={(e) => setNewTitle(e.target.value)}
                 disabled={pending}
+                className="focus-visible:border-emerald-500/50 focus-visible:ring-emerald-500/30"
               />
             </div>
             <div className="flex flex-col gap-1.5">
@@ -406,6 +418,7 @@ export function UserStoryBoard({
                 onChange={(e) => setNewAsA(e.target.value)}
                 placeholder="utilisateur"
                 disabled={pending}
+                className="focus-visible:border-emerald-500/50 focus-visible:ring-emerald-500/30"
               />
             </div>
             <div className="flex flex-col gap-1.5">
@@ -415,6 +428,7 @@ export function UserStoryBoard({
                 value={newIWant}
                 onChange={(e) => setNewIWant(e.target.value)}
                 disabled={pending}
+                className="focus-visible:border-emerald-500/50 focus-visible:ring-emerald-500/30"
               />
             </div>
             <div className="flex flex-col gap-1.5">
@@ -424,6 +438,7 @@ export function UserStoryBoard({
                 value={newSoThat}
                 onChange={(e) => setNewSoThat(e.target.value)}
                 disabled={pending}
+                className="focus-visible:border-emerald-500/50 focus-visible:ring-emerald-500/30"
               />
             </div>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -433,7 +448,7 @@ export function UserStoryBoard({
                   value={newEpicId}
                   onValueChange={(v) => setNewEpicId(v ?? "__none__")}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger className="focus:border-emerald-500/50 focus:ring-emerald-500/30">
                     <SelectValue placeholder="Aucun" />
                   </SelectTrigger>
                   <SelectContent>
@@ -452,7 +467,7 @@ export function UserStoryBoard({
                   value={newSprintId}
                   onValueChange={(v) => setNewSprintId(v ?? "__none__")}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger className="focus:border-emerald-500/50 focus:ring-emerald-500/30">
                     <SelectValue placeholder="Aucun" />
                   </SelectTrigger>
                   <SelectContent>
@@ -476,6 +491,7 @@ export function UserStoryBoard({
                   value={newPoints}
                   onChange={(e) => setNewPoints(e.target.value)}
                   disabled={pending}
+                  className="focus-visible:border-emerald-500/50 focus-visible:ring-emerald-500/30"
                 />
               </div>
               <div className="flex flex-col gap-1.5">
@@ -486,7 +502,7 @@ export function UserStoryBoard({
                     setNewPriority(v as UserStory["priority"])
                   }
                 >
-                  <SelectTrigger>
+                  <SelectTrigger className="focus:border-emerald-500/50 focus:ring-emerald-500/30">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -504,7 +520,7 @@ export function UserStoryBoard({
                   value={newStatus}
                   onValueChange={(v) => setNewStatus(v as UserStory["status"])}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger className="focus:border-emerald-500/50 focus:ring-emerald-500/30">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -527,6 +543,7 @@ export function UserStoryBoard({
                 !newIWant.trim() ||
                 !newSoThat.trim()
               }
+              className="w-fit bg-emerald-600 text-white hover:bg-emerald-700 dark:bg-emerald-500 dark:hover:bg-emerald-600"
             >
               <Plus className="size-4" aria-hidden />
               Ajouter
@@ -554,28 +571,32 @@ export function UserStoryBoard({
                 value={editTitle}
                 onChange={(e) => setEditTitle(e.target.value)}
                 disabled={pending}
+                className="focus-visible:border-emerald-500/50 focus-visible:ring-emerald-500/30"
               />
               <Input
                 value={editAsA}
                 onChange={(e) => setEditAsA(e.target.value)}
                 disabled={pending}
+                className="focus-visible:border-emerald-500/50 focus-visible:ring-emerald-500/30"
               />
               <Input
                 value={editIWant}
                 onChange={(e) => setEditIWant(e.target.value)}
                 disabled={pending}
+                className="focus-visible:border-emerald-500/50 focus-visible:ring-emerald-500/30"
               />
               <Input
                 value={editSoThat}
                 onChange={(e) => setEditSoThat(e.target.value)}
                 disabled={pending}
+                className="focus-visible:border-emerald-500/50 focus-visible:ring-emerald-500/30"
               />
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <Select
                   value={editEpicId}
                   onValueChange={(v) => setEditEpicId(v ?? "__none__")}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger className="focus:border-emerald-500/50 focus:ring-emerald-500/30">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -591,7 +612,7 @@ export function UserStoryBoard({
                   value={editSprintId}
                   onValueChange={(v) => setEditSprintId(v ?? "__none__")}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger className="focus:border-emerald-500/50 focus:ring-emerald-500/30">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -611,6 +632,7 @@ export function UserStoryBoard({
                   value={editPoints}
                   onChange={(e) => setEditPoints(e.target.value)}
                   disabled={pending}
+                  className="focus-visible:border-emerald-500/50 focus-visible:ring-emerald-500/30"
                 />
                 <Select
                   value={editPriority}
@@ -618,7 +640,7 @@ export function UserStoryBoard({
                     setEditPriority(v as UserStory["priority"])
                   }
                 >
-                  <SelectTrigger>
+                  <SelectTrigger className="focus:border-emerald-500/50 focus:ring-emerald-500/30">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -633,7 +655,7 @@ export function UserStoryBoard({
                   value={editStatus}
                   onValueChange={(v) => setEditStatus(v as UserStory["status"])}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger className="focus:border-emerald-500/50 focus:ring-emerald-500/30">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -650,6 +672,7 @@ export function UserStoryBoard({
                   size="xs"
                   onClick={() => handleUpdate(us.id)}
                   disabled={pending}
+                  className="bg-emerald-600 text-white hover:bg-emerald-700 dark:bg-emerald-500 dark:hover:bg-emerald-600"
                 >
                   <Check className="size-3" aria-hidden />
                   Enregistrer

@@ -1,28 +1,29 @@
 /*
-path :           app/(app)/business/workspace/[id]/page.tsx
-tag :            ["workspace", "page", "detail", "crud", "tenant"]
+path :           app/(app)/business/workspace/[wslug]/teams/[tslug]/page.tsx
+tag :            ["team", "page", "detail", "crud", "workspace", "slug"]
 projectId:       <UltimateBaseApp>
 type:            page
 generic:         false
 
-role:            Page détail d'un Workspace. Affiche les infos + liens vers
-                 ses teams et son édition.
-flow:            WorkspaceDetailPage → <Suspense> → WorkspaceDetailContent
-                 (await params → connection() → findUnique → notFound()).
+role:            Page détail d'une Team (par slug dans le workspace).
+flow:            TeamDetailPage → <Suspense> → TeamDetailContent
+                 (await params { wslug, tslug } → connection() →
+                 workspace.findUnique by slug → team.findFirst by
+                 { workspaceId, slug } → notFound()).
 ecosystem:       Workspace = [ ...voir lib/validations/workspace.ts... ]
 relatedFiles:    ["@/lib/db", "@/components/ui/card", "@/components/ui/badge",
                   "@/components/ui/button"]
 imports:         ["react", "next/server", "next/link", "next/navigation",
                   "@/lib/db", "@/components/ui/card", "@/components/ui/badge",
                   "@/components/ui/button"]
-exports:         ["default WorkspaceDetailPage"]
+exports:         ["default TeamDetailPage"]
 useBy:           []
 
-userStories:     ["*en tant que je veux consulter un workspace"]
+userStories:     ["*en tant que je veux consulter une équipe"]
 status:          wip
-pathChecked:     ✘false
-metaDataChecked: ✘false
-scriptChecked:   ✘false
+pathChecked:     ✔true
+metaDataChecked: ✔true
+scriptChecked:   ✔true
 */
 import { Suspense } from "react";
 import { connection } from "next/server";
@@ -33,52 +34,54 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 
-type PageProps = { params: Promise<{ id: string }> };
+type PageProps = {
+  params: Promise<{ wslug: string; tslug: string }>;
+};
 
-async function WorkspaceDetailContent({ params }: PageProps) {
-  const { id } = await params;
+async function TeamDetailContent({ params }: PageProps) {
+  const { wslug, tslug } = await params;
   await connection();
 
-  const ws = await prisma.workspace.findUnique({
-    where: { id },
+  const workspace = await prisma.workspace.findUnique({
+    where: { slug: wslug },
+    select: { id: true, slug: true },
+  });
+  if (!workspace) notFound();
+
+  const team = await prisma.team.findFirst({
+    where: { workspaceId: workspace.id, slug: tslug },
     select: {
       id: true,
       name: true,
       slug: true,
       description: true,
       status: true,
-      createdAt: true,
-      _count: { select: { teams: true, members: true, invitations: true } },
+      displayOrder: true,
+      _count: { select: { members: true } },
     },
   });
-  if (!ws) notFound();
+  if (!team) notFound();
 
   return (
     <>
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
-            {ws.name}
+            {team.name}
           </h1>
           <p className="mt-1 font-mono text-xs text-muted-foreground">
-            /{ws.slug}
+            /{workspace.slug}/{team.slug}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Link
-            href={`/business/workspace/${ws.id}/edit`}
+            href={`/business/workspace/${workspace.slug}/teams/${team.slug}/edit`}
             className={buttonVariants({ variant: "outline", size: "sm" })}
           >
             Éditer
           </Link>
           <Link
-            href={`/business/workspace/${ws.id}/teams`}
-            className={buttonVariants({ variant: "outline", size: "sm" })}
-          >
-            Équipes
-          </Link>
-          <Link
-            href="/business/workspace"
+            href={`/business/workspace/${workspace.slug}/teams`}
             className={buttonVariants({ variant: "ghost", size: "sm" })}
           >
             Retour
@@ -87,19 +90,18 @@ async function WorkspaceDetailContent({ params }: PageProps) {
       </header>
 
       <div className="flex flex-wrap gap-1.5">
-        <Badge variant="secondary">{ws.status}</Badge>
-        <Badge variant="outline">{ws._count.teams} équipes</Badge>
-        <Badge variant="outline">{ws._count.members} membres</Badge>
-        <Badge variant="outline">{ws._count.invitations} invitations</Badge>
+        <Badge variant="secondary">{team.status}</Badge>
+        <Badge variant="outline">{team._count.members} membres</Badge>
+        <Badge variant="outline">ordre {team.displayOrder}</Badge>
       </div>
 
-      {ws.description ? (
+      {team.description ? (
         <Card>
           <CardHeader>
             <CardTitle className="text-base">Description</CardTitle>
           </CardHeader>
           <CardContent className="text-sm text-muted-foreground">
-            {ws.description}
+            {team.description}
           </CardContent>
         </Card>
       ) : null}
@@ -107,17 +109,17 @@ async function WorkspaceDetailContent({ params }: PageProps) {
   );
 }
 
-export default function WorkspaceDetailPage({ params }: PageProps) {
+export default function TeamDetailPage({ params }: PageProps) {
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-8">
       <Suspense
         fallback={
           <div className="text-sm text-muted-foreground">
-            Chargement du workspace…
+            Chargement de l&apos;équipe…
           </div>
         }
       >
-        <WorkspaceDetailContent params={params} />
+        <TeamDetailContent params={params} />
       </Suspense>
     </main>
   );

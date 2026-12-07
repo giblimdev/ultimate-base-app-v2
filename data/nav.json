@@ -126,7 +126,13 @@
     },
     {
       "label": "Nouveau workspace",
-      "href": "/business/workspace/new",
+      "href": "/onboarding/workspace",
+      "icon": "Building2",
+      "status": "ready"
+    },
+    {
+      "label": "Workspace trash",
+      "href": "/business/workspace/trash",
       "icon": "Building2",
       "status": "ready"
     },

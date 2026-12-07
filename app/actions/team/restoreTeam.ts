@@ -7,18 +7,18 @@ generic:         false
 
 role:            Restaure une Team archivée (status → ACTIVE).
 flow:            "use server" → zod id → prisma.team.update
-                 { status: "ACTIVE" } → revalidatePath.
+                 { status: "ACTIVE" } → revalidatePath (slug).
 ecosystem:       Workspace = [ ...voir lib/validations/workspace.ts... ]
 relatedFiles:    ["@/lib/db"]
 imports:         ["server-only", "zod", "@/lib/db", "next/cache"]
 exports:         ["restoreTeam"]
-useBy:           ["@/app/(app)/business/workspace/[id]/teams/page.tsx"]
+useBy:           ["@/app/(app)/business/workspace/[wslug]/teams/trash/page.tsx"]
 
 userStories:     ["*en tant que je veux restaurer une équipe"]
 status:          wip
-pathChecked:     ✘false
-metaDataChecked: ✘false
-scriptChecked:   ✘false
+pathChecked:     ✔true
+metaDataChecked: ✔true
+scriptChecked:   ✔true
 */
 "use server";
 
@@ -39,9 +39,14 @@ export async function restoreTeam(raw: unknown): Promise<RestoreTeamResult> {
     const team = await prisma.team.update({
       where: { id: parsed.data.id },
       data: { status: "ACTIVE" },
-      select: { workspaceId: true },
+      select: {
+        workspaceId: true,
+        workspace: { select: { slug: true } },
+      },
     });
-    revalidatePath(`/business/workspace/${team.workspaceId}/teams`);
+    const slug = team.workspace.slug;
+    revalidatePath(`/business/workspace/${slug}/teams`);
+    revalidatePath(`/business/workspace/${slug}/teams/trash`);
     return { ok: true };
   } catch (error) {
     return {

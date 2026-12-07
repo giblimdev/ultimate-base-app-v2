@@ -104,7 +104,7 @@ const MODULES = [
     title: "Business — Métier",
     description:
       "Pages métier, composants spécifiques, admin, configuration, déploiement.",
-    href: "/business",
+    href: "/onboarding/workspace",
     gradient: "from-orange-500 to-rose-500",
     icon: <Briefcase className="size-5" />,
   },

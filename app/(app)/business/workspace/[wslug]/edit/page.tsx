@@ -1,5 +1,5 @@
 /*
-path :           app/(app)/business/workspace/[id]/edit/page.tsx
+path :           app/(app)/business/workspace/[wslug]/edit/page.tsx
 tag :            ["workspace", "page", "edit", "crud", "tenant"]
 projectId:       <UltimateBaseApp>
 type:            page
@@ -31,14 +31,14 @@ import { prisma } from "@/lib/db";
 import { WorkspaceForm } from "@/components/workspace/WorkspaceForm";
 import type { CreateWorkspaceInput } from "@/lib/validations/workspace";
 
-type PageProps = { params: Promise<{ id: string }> };
+type PageProps = { params: Promise<{ wslug: string }> };
 
 async function EditWorkspaceContent({ params }: PageProps) {
-  const { id } = await params;
+  const { wslug } = await params;
   await connection();
 
   const ws = await prisma.workspace.findUnique({
-    where: { id },
+    where: { slug: wslug },
     select: {
       id: true,
       name: true,

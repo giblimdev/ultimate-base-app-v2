@@ -22,12 +22,19 @@ pathChecked:     ✘false
 metaDataChecked: ✘false
 scriptChecked:   ✘false
 */
-import * as React from "react";
 import Link from "next/link";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge"; // optionnel, si tu l'as
 
-export type WorkspaceCardProps = {
+type WorkspaceCardProps = {
   id: string;
   name: string;
   slug: string;
@@ -35,12 +42,6 @@ export type WorkspaceCardProps = {
   status: string;
   actions?: React.ReactNode;
 };
-
-function statusVariant(status: string): "default" | "secondary" | "outline" {
-  if (status === "ACTIVE") return "default";
-  if (status === "ARCHIVED") return "outline";
-  return "secondary";
-}
 
 export function WorkspaceCard({
   id,
@@ -51,33 +52,45 @@ export function WorkspaceCard({
   actions,
 }: WorkspaceCardProps) {
   return (
-    <Card className="flex h-full flex-col border-border/60">
-      <CardHeader className="flex flex-row items-start justify-between gap-2">
-        <div className="min-w-0">
-          <CardTitle className="truncate text-base">
+    <Card className="flex flex-col">
+      <CardHeader className="pb-3">
+        <div className="flex items-start justify-between gap-2">
+          <CardTitle className="text-base leading-tight">
             <Link
-              href={`/business/workspace/${id}`}
+              href={`/business/workspace/${slug}`}
               className="hover:underline"
             >
               {name}
             </Link>
           </CardTitle>
-          <p className="mt-1 font-mono text-xs text-muted-foreground">
-            /{slug}
-          </p>
+          <Badge variant={status === "ACTIVE" ? "default" : "secondary"}>
+            {status}
+          </Badge>
         </div>
-        {actions}
+        <CardDescription className="line-clamp-2 text-sm">
+          {description || "Aucune description"}
+        </CardDescription>
       </CardHeader>
-      <CardContent className="flex flex-col gap-2">
-        <Badge variant={statusVariant(status)} className="w-fit text-[10px]">
-          {status}
-        </Badge>
-        {description ? (
-          <p className="line-clamp-3 text-xs text-muted-foreground">
-            {description}
-          </p>
-        ) : null}
+
+      <CardContent className="flex-1 pt-0">
+        <p className="text-xs text-muted-foreground">/{slug}</p>
       </CardContent>
+
+      <CardFooter className="flex flex-wrap items-center gap-2 pt-0">
+        <Link
+          href={`/business/workspace/${slug}`}
+          className={buttonVariants({ variant: "outline", size: "sm" })}
+        >
+          Ouvrir
+        </Link>
+        <Link
+          href={`/business/workspace/${slug}/edit`}
+          className={buttonVariants({ size: "sm" })}
+        >
+          Éditer
+        </Link>
+        {actions}
+      </CardFooter>
     </Card>
   );
 }

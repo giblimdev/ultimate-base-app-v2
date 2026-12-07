@@ -8,18 +8,18 @@ generic:         false
 role:            Soft delete d'une Team : status → ARCHIVED.
                  Team n'a pas de deletedAt → on utilise status.
 flow:            "use server" → zod id → prisma.team.update
-                 { status: "ARCHIVED" } → revalidatePath.
+                 { status: "ARCHIVED" } → revalidatePath (slug).
 ecosystem:       Workspace = [ ...voir lib/validations/workspace.ts... ]
 relatedFiles:    ["@/lib/db"]
 imports:         ["server-only", "zod", "@/lib/db", "next/cache"]
 exports:         ["softDeleteTeam"]
-useBy:           ["@/app/(app)/business/workspace/[id]/teams/page.tsx"]
+useBy:           ["@/components/workspace/TeamCard.tsx"]
 
 userStories:     ["*en tant que je veux archiver une équipe"]
 status:          wip
-pathChecked:     ✘false
-metaDataChecked: ✘false
-scriptChecked:   ✘false
+pathChecked:     ✔true
+metaDataChecked: ✔true
+scriptChecked:   ✔true
 */
 "use server";
 
@@ -42,9 +42,14 @@ export async function softDeleteTeam(
     const team = await prisma.team.update({
       where: { id: parsed.data.id },
       data: { status: "ARCHIVED" },
-      select: { workspaceId: true },
+      select: {
+        workspaceId: true,
+        workspace: { select: { slug: true } },
+      },
     });
-    revalidatePath(`/business/workspace/${team.workspaceId}/teams`);
+    const slug = team.workspace.slug;
+    revalidatePath(`/business/workspace/${slug}/teams`);
+    revalidatePath(`/business/workspace/${slug}/teams/trash`);
     return { ok: true };
   } catch (error) {
     return {

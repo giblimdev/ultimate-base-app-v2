@@ -7,7 +7,7 @@ generic:         false
 
 role:            Server Action de mise à jour d'une Team.
 flow:            "use server" → updateTeamSchema → prisma.team.update →
-                 revalidatePath.
+                 prisma.workspace.findUnique(slug) → revalidatePath.
 ecosystem:       Workspace = [ ...voir lib/validations/workspace.ts... ]
 relatedFiles:    ["@/lib/validations/workspace", "@/lib/db"]
 imports:         ["server-only", "@/lib/validations/workspace", "@/lib/db",
@@ -17,9 +17,9 @@ useBy:           ["@/components/workspace/TeamForm.tsx"]
 
 userStories:     ["*en tant que je veux modifier une équipe"]
 status:          wip
-pathChecked:     ✘false
-metaDataChecked: ✘false
-scriptChecked:   ✘false
+pathChecked:     ✔true
+metaDataChecked: ✔true
+scriptChecked:   ✔true
 */
 "use server";
 
@@ -42,11 +42,19 @@ export async function updateTeam(raw: unknown): Promise<UpdateTeamResult> {
   const { id, ...data } = parsed.data;
 
   try {
-    await prisma.team.update({ where: { id }, data });
-    revalidatePath("/business/workspace");
-    if (data.workspaceId) {
-      revalidatePath(`/business/workspace/${data.workspaceId}/teams`);
-    }
+    const updated = await prisma.team.update({
+      where: { id },
+      data,
+      select: {
+        workspaceId: true,
+        workspace: { select: { slug: true } },
+      },
+    });
+
+    const slug = updated.workspace.slug;
+    revalidatePath(`/business/workspace/${slug}/teams`);
+    revalidatePath(`/business/workspace/${slug}/teams/${id}`);
+    revalidatePath(`/business/workspace/${slug}/teams/${id}/edit`);
     return { ok: true };
   } catch (error) {
     return {

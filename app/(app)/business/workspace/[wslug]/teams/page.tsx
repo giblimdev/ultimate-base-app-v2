@@ -1,15 +1,16 @@
 /*
-path :           app/(app)/business/workspace/[id]/teams/page.tsx
-tag :            ["team", "page", "list", "crud", "workspace"]
+path :           app/(app)/business/workspace/[wslug]/teams/page.tsx
+tag :            ["team", "page", "list", "crud", "workspace", "slug"]
 projectId:       <UltimateBaseApp>
 type:            page
 generic:         false
 
 role:            Liste des teams d'un workspace (status != ARCHIVED).
-                 Bouton Nouveau + lien vers le workspace.
+                 Bouton Nouveau + lien vers le workspace + corbeille.
+                 Passe membersCount à TeamCard pour l'affichage du compteur.
 flow:            TeamsPage → <Suspense> → TeamsList
-                 (await params → connection() → workspace.findUnique +
-                 team.findMany → TeamCard + soft delete via page détail).
+                 (await params { wslug } → connection() → workspace.findUnique
+                 by slug → team.findMany with _count.members → TeamCard).
 ecosystem:       Workspace = [ ...voir lib/validations/workspace.ts... ]
 relatedFiles:    ["@/lib/db", "@/components/workspace/TeamCard.tsx",
                   "@/components/ui/button"]
@@ -21,9 +22,9 @@ useBy:           []
 
 userStories:     ["*en tant que je veux lister les équipes d'un workspace"]
 status:          wip
-pathChecked:     ✘false
-metaDataChecked: ✘false
-scriptChecked:   ✘false
+pathChecked:     ✔true
+metaDataChecked: ✔true
+scriptChecked:   ✔true
 */
 import { Suspense } from "react";
 import { connection } from "next/server";
@@ -34,20 +35,20 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { prisma } from "@/lib/db";
 import { TeamCard } from "@/components/workspace/TeamCard";
 
-type PageProps = { params: Promise<{ id: string }> };
+type PageProps = { params: Promise<{ wslug: string }> };
 
 async function TeamsList({ params }: PageProps) {
-  const { id } = await params;
+  const { wslug } = await params;
   await connection();
 
   const workspace = await prisma.workspace.findUnique({
-    where: { id },
-    select: { id: true, name: true },
+    where: { slug: wslug },
+    select: { id: true, slug: true, name: true },
   });
   if (!workspace) notFound();
 
   const teams = await prisma.team.findMany({
-    where: { workspaceId: id, status: { not: "ARCHIVED" } },
+    where: { workspaceId: workspace.id, status: { not: "ARCHIVED" } },
     orderBy: [{ displayOrder: "asc" }, { name: "asc" }],
     select: {
       id: true,
@@ -55,6 +56,8 @@ async function TeamsList({ params }: PageProps) {
       slug: true,
       description: true,
       status: true,
+      displayOrder: true,
+      _count: { select: { members: true } },
     },
   });
 
@@ -71,13 +74,19 @@ async function TeamsList({ params }: PageProps) {
         </div>
         <div className="flex flex-wrap gap-2">
           <Link
-            href={`/business/workspace/${workspace.id}/teams/new`}
+            href={`/business/workspace/${workspace.slug}/teams/new`}
             className={buttonVariants({ size: "sm" })}
           >
             Nouvelle équipe
           </Link>
           <Link
-            href={`/business/workspace/${workspace.id}`}
+            href={`/business/workspace/${workspace.slug}/teams/trash`}
+            className={buttonVariants({ variant: "outline", size: "sm" })}
+          >
+            Corbeille
+          </Link>
+          <Link
+            href={`/business/workspace/${workspace.slug}`}
             className={buttonVariants({ variant: "ghost", size: "sm" })}
           >
             Retour
@@ -90,8 +99,14 @@ async function TeamsList({ params }: PageProps) {
           <CardHeader>
             <CardTitle className="text-base">Aucune équipe</CardTitle>
           </CardHeader>
-          <CardContent className="text-sm text-muted-foreground">
-            Créez la première équipe de ce workspace.
+          <CardContent className="flex flex-col items-start gap-3 text-sm text-muted-foreground">
+            <p>Créez la première équipe de ce workspace.</p>
+            <Link
+              href={`/business/workspace/${workspace.slug}/teams/new`}
+              className={buttonVariants({ size: "sm" })}
+            >
+              + Nouvelle équipe
+            </Link>
           </CardContent>
         </Card>
       ) : (
@@ -99,12 +114,14 @@ async function TeamsList({ params }: PageProps) {
           {teams.map((team) => (
             <TeamCard
               key={team.id}
-              workspaceId={workspace.id}
+              workspaceSlug={workspace.slug}
               id={team.id}
               name={team.name}
               slug={team.slug}
               description={team.description}
               status={team.status}
+              membersCount={team._count.members}
+              displayOrder={team.displayOrder}
             />
           ))}
         </div>

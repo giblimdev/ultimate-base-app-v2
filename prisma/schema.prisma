@@ -375,6 +375,9 @@ model Workspace {
   savePlantes    SavePlantes[]
   savePosts      SavePosts[]
   scrums         Scrum[]
+  menuItems      MenuItem[]
+  menuSections   MenuSection[]
+  menus          Menu[]
 
   @@index([status])
   @@map("workspace")
@@ -501,10 +504,13 @@ model Team {
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   // Membres de l'équipe avec leur rôle Team.
-  members MemberTeam[]
-  recipes Recipe[]
-  posts   Post[]
-  plants  Plant[]
+  members      MemberTeam[]
+  recipes      Recipe[]
+  posts        Post[]
+  plants       Plant[]
+  menuItems    MenuItem[]
+  menuSections MenuSection[]
+  menus        Menu[]
 
   // Un slug unique par Workspace : deux Workspaces
   // différents peuvent avoir une Team « marketing », mais
@@ -635,6 +641,85 @@ model Invitation {
   @@map("invitation")
 }
 
+////////////////////////
+/////    OFFRE     /////
+////////////////////////
+
+model Menu {
+  id           String  @id @default(cuid())
+  workspaceId  String
+  teamId       String
+  displayOrder Int     @default(0) // ordre d'affichage dans la liste
+  name         String // "Carte du midi", "Carte du soir", "Carte" 
+  description  String?
+  status       String  @default("ACTIVE") @db.VarChar(32) // ACTIVE | ARCHIVED
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  workspace Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  team      Team          @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  sections  MenuSection[]
+
+  @@index([workspaceId, teamId]) // liste des menus d'un restaurant
+  @@index([teamId, displayOrder]) // tri
+  @@map("menu")
+}
+
+model MenuSection {
+  id           String   @id @default(cuid())
+  workspaceId  String
+  teamId       String
+  menuId       String
+  displayOrder Int      @default(0) // ordre d'affichage dans la liste
+  name         String // "Entrées", "Plats", "Desserts"
+  description  String?
+  status       String   @default("ACTIVE") @db.VarChar(32) // ACTIVE | ARCHIVED
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  team      Team      @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  menu      Menu      @relation(fields: [menuId], references: [id], onDelete: Cascade)
+
+  @@unique([menuId, name]) // pas deux "Entrées" dans le même menu
+  @@index([workspaceId, teamId])
+  @@index([menuId, displayOrder])
+  @@map("menu_section")
+}
+
+model MenuItem {
+  id           String  @id @default(cuid())
+  workspaceId  String
+  teamId       String
+  displayOrder Int     @default(0) // ordre d'affichage dans la liste
+  Section      String // select de MenuSection ("Entrées", "Plats", "Desserts") 
+  name         String // "Burger maison", "Tiramisu"
+  description  String?
+  imageUrl     String? @db.Text
+
+  // Caractéristiques alimentaires
+
+  isVegetarian Boolean @default(false)
+  isVegan      Boolean @default(false)
+  isSpicy      Boolean @default(false)
+  isGlutenFree Boolean @default(false)
+
+  // Disponibilité ("en rupture")
+  isAvailable Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  team      Team      @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, teamId])
+  @@index([displayOrder])
+  @@index([teamId, isAvailable])
+  @@map("menu_item")
+}
+
 ///////////////////////////////////
 /////     SCRUM
 //////////////////////////////////
@@ -717,7 +802,7 @@ model Project {
 
   id           String  @id @default(cuid())
   workspaceId  String
-  displayOrder Int     @default(0)
+  displayOrder Int     @default(0) // ordre d'affichage dans la liste
   key          String
   name         String
   slug         String
@@ -875,7 +960,7 @@ model Recipe {
   id           String             @id @default(cuid())
   workspaceId  String? // isolation tenant,
   teamId       String? // équipe propriétaire (optionnel, filtrage métier)
-  displayOrder Int
+  displayOrder Int                @default(0) // ordre d'affichage dans la liste
   category     String // type de recette (entrée, plat, dessert, boisson, sauce…).
   cuisine      String // origine ou style culinaire (française, colombienne, asiatique…).
   difficulty   String // difficulté (EASY, MEDIUM, HARD).

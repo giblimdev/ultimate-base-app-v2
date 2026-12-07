@@ -111,38 +111,3 @@ tools creation de nav
 //////////
 
 
-
-/////
-profile
-workspace
-WorkspaceSettings ??? utile oou non ?
-Team
-Membership et teamMember ????
-invitation ???
-SCRUM   
-recette
-plante, 
-blog, 
-use save JSONB
-////
-
-
-
-
-model SaveReciepes {
-  id           String     @id @default(cuid())
-  saveReciepes Json?      @db.JsonB
-  workspaceId  String?
-  authorId     String? // FK vers User (auteur du contenu)
-  createdAt    DateTime   @default(now()) // date de création
-  updatedAt    DateTime   @updatedAt // date de dernière modification
-  deletedAt    DateTime?
-  workspace    Workspace? @relation(fields: [workspaceId], references: [id], onDelete: Cascade) // suppression workspace → suppression posts
-  author       User?      @relation(fields: [authorId], references: [id], onDelete: SetNull)
-}
-cerr app/(app)/reciepe/page.tsx pour Crud des recettes  et reciepe/ingredients/pages.  
-je veux pour voir persister en db un recette et aussi exporter importer/ exporter et sauvgarder
- dans data/reciepe/[slugReciep].json 
- et aussi data/reciep/ingredients.json (liste des ingrediant par category). 
- je vais aussi utiliser  data/reciep/allergens.json. cree les json. avec des exemples. 
- et cree les script utililes pour avoir une app fonctionnelle. 

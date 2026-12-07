@@ -7,19 +7,19 @@ generic:         false
 
 role:            Suppression définitive d'une Team archivée.
                  Refuse si status != ARCHIVED (sécurité).
-flow:            "use server" → zod id → findUnique status → delete →
-                 revalidatePath.
+flow:            "use server" → zod id → findUnique status →
+                 prisma.team.delete → revalidatePath (slug).
 ecosystem:       Workspace = [ ...voir lib/validations/workspace.ts... ]
 relatedFiles:    ["@/lib/db"]
 imports:         ["server-only", "zod", "@/lib/db", "next/cache"]
 exports:         ["hardDeleteTeam"]
-useBy:           ["@/app/(app)/business/workspace/[id]/teams/page.tsx"]
+useBy:           ["@/app/(app)/business/workspace/[wslug]/teams/trash/page.tsx"]
 
 userStories:     ["*en tant que je veux supprimer définitivement une équipe"]
 status:          wip
-pathChecked:     ✘false
-metaDataChecked: ✘false
-scriptChecked:   ✘false
+pathChecked:     ✔true
+metaDataChecked: ✔true
+scriptChecked:   ✔true
 */
 "use server";
 
@@ -41,7 +41,11 @@ export async function hardDeleteTeam(
   try {
     const found = await prisma.team.findUnique({
       where: { id: parsed.data.id },
-      select: { status: true, workspaceId: true },
+      select: {
+        status: true,
+        workspaceId: true,
+        workspace: { select: { slug: true } },
+      },
     });
     if (!found) return { ok: false, error: "Équipe introuvable" };
     if (found.status !== "ARCHIVED") {
@@ -52,7 +56,9 @@ export async function hardDeleteTeam(
     }
 
     await prisma.team.delete({ where: { id: parsed.data.id } });
-    revalidatePath(`/business/workspace/${found.workspaceId}/teams`);
+    const slug = found.workspace.slug;
+    revalidatePath(`/business/workspace/${slug}/teams`);
+    revalidatePath(`/business/workspace/${slug}/teams/trash`);
     return { ok: true };
   } catch (error) {
     return {

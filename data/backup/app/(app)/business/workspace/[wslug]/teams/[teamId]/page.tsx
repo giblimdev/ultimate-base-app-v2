@@ -1,5 +1,5 @@
 /*
-path :           app/(app)/business/workspace/[id]/teams/[teamId]/page.tsx
+path :           app/(app)/business/workspace/[wslug]/teams/[teamId]/page.tsx
 tag :            ["team", "page", "detail", "crud", "workspace"]
 projectId:       <UltimateBaseApp>
 type:            page
