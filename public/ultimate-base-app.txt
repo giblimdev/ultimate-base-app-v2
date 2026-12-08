@@ -65,44 +65,21 @@ un espace métier isolé du socle (Business App).
 
 
 
-Architecture complète des fichiers à développer
-ultimate-base-app/
 
-///
-spinner Connection
-/////
 
-///
-forcer l'ajout dun fichier 
-////
+decomissioner 
+components/scrum
+components/menu
 
-/// non de l'app dans config.
+
+/// 
 generer les commande dans dev/page
 /dev/page
 ///////
 
-
-/////
-les dossier et page de presentation ?
-////
-
-
-
-
-/////
-composant retour
-/////
-
-
 ///
 les menu des tools peuvennt etre des fly card
 ////
-
-
-
-
-
-
 
 
 
@@ -112,3 +89,68 @@ tools creation de nav
 
 
 //// accepter les image de public/team et /item-menu
+
+
+
+
+////////
+Table id type(idée, file, enum, rectte, ) name json 
+////////
+
+
+
+/lib/utils/units.ts	Conversions masse/volume/pièce + formatQuantity() pour l’affichage
+
+/lib/validations/recipe.ts  Schémas zod : create/update recipe, ingredient, step
+/lib/validations/ingredient.ts	Schémas zod : ingrédient, catégorie, allergène
+Règle UX : chaque schéma zod doit renvoyer un message d’erreur en français, par champ, réutilisé tel quel dans les formulaires.
+
+
+app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/action/recipe.ts	CRUD recette + findWithRelations, pagination, filtres
+app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/action/ingredient.repo.ts	CRUD ingrédient, recherche par nom (autocomplete)
+app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/action/allergen.ts	CRUD allergènes (seed + admin)
+app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/action/IngredientCategory.ts	CRUD catégories d’ingrédients
+
+app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/services/recipe.service.ts	Orchestration : création transactionnelle (recette + ingrédients + étapes), duplication, publication
+app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/services/cost.service.ts	Calcul du coût par portion avec unitPrice + quantity + unit
+app/(app)/business/workspace/[wslug]/teams/[tslug]/recipeservices/allergen.service.ts	Agrégation des allergènes d’une recette (depuis les ingrédients)
+app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/services/slug.service.ts	Génération + unicité du slug par workspace
+Point UX critique : cost.service et allergen.service alimentent les badges affichés sur les cartes recette. Ils doivent être purs et testables.
+
+app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/components/recipe/quantity-input.tsx	Composant clé : quantité + unité avec conversion live et validation
+app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/components/recipe/unit-badge.tsx	Affichage lisible d’une unité (250 g, 1 c. à c.)
+app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/components/recipe/allergen-badge.tsx	Pastille allergène (couleur + icône + label)
+app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/components/recipe/empty-state.tsx	État vide réutilisable (titre, description, CTA)
+app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/recipe/components/recipe/loading-skeleton.tsx	Squelettes par contexte (carte, liste, formulaire)
+UX impeccable : le quantity-input est le composant où les utilisateurs se trompent le plus. Il doit :
+accepter 1,5 et 1.5 (locale FR),
+proposer l’unité par défaut de l’ingrédient,
+afficher la conversion (1 kg = 1000 g) en dessous,
+bloquer les quantités négatives ou nulles avec message clair.
+
+
+app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/components/recipe-card.tsx	Carte liste : image, titre, temps, difficulté, coût/portion, allergènes
+app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/components/recipe-form.tsx	Formulaire complet (React Hook Form + zod)
+app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/components/ingredient-list.tsx	Liste éditable avec drag & drop (displayOrder)
+app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/components/ingredient-picker.tsx	Autocomplete + création à la volée (référentiel vs copie libre)
+app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/components/step-list.tsx	Étapes numérotées, réordonnables, durée optionnelle
+app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/components/recipe-detail.tsx	Vue lecture : hero, ingrédients, étapes, allergènes, coût
+app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/components/recipe-filters.tsx	Filtres catégorie / cuisine / difficulté / statut
+app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/recipe-cost-summary.tsx	Détail du calcul du coût (transparence = confiance)
+UX : ingredient-picker doit distinguer visuellement « lié au référentiel » (icône lien) vs « copie libre » (ingredientId = null), sinon les utilisateurs ne comprennent pas pourquoi le prix ne se met pas à jour.
+
+
+app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/page.tsx	Liste recettes + filtres + état vide + CTA « Nouvelle recette »
+app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/new/page.tsx	Création (formulaire)
+app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/[rslug]/page.tsx	Détail recette
+app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe[rslug]/edit/page.tsx	Édition
+app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/ingredients/page.tsx	Référentiel ingrédients 
+app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/ingredients/new/page.tsx	Création ingrédient
+app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/ingredients/[idlug]/page.tsx affiche un ingredient
+
+
+ 
+app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/hooks/use-debounce.ts	Pour l’autocomplete ingrédients
+app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/hooks/use-unsaved-changes.ts	Garde de navigation (formulaire modifié)
+app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/hooks/use-optimistic-recipe.ts	Mise à jour optimiste (réordonnancement, suppression)
+

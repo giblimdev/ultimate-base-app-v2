@@ -40,18 +40,18 @@ ecosystem:       Scrum = [
                    "@/app/(app)/scrum/projects/[projectId]/us/page.tsx",
                    "@/app/(app)/scrum/projects/new/page.tsx",
                    "@/app/(app)/scrum/projects/page.tsx",
-                   "@/components/scrum/DeleteProjectButton.tsx",
-                   "@/components/scrum/DndBoard.tsx",
-                   "@/components/scrum/EpicBoard.tsx",
-                   "@/components/scrum/FeatureBoard.tsx",
-                   "@/components/scrum/JsonEditor.tsx",
-                   "@/components/scrum/PersonaBoard.tsx",
-                   "@/components/scrum/ProjectDndBoards.tsx",
-                   "@/components/scrum/ProjectForm.tsx",
-                   "@/components/scrum/ProjectSummaryCard.tsx",
-                   "@/components/scrum/SprintBoard.tsx",
-                   "@/components/scrum/TaskBoard.tsx",
-                   "@/components/scrum/UserStoryBoard.tsx",
+                   "@/app/(app)/scrum/components/DeleteProjectButton.tsx",
+                   "@/app/(app)/scrum/components/DndBoard.tsx",
+                   "@/app/(app)/scrum/components/EpicBoard.tsx",
+                   "@/app/(app)/scrum/components/FeatureBoard.tsx",
+                   "@/app/(app)/scrum/components/JsonEditor.tsx",
+                   "@/app/(app)/scrum/components/PersonaBoard.tsx",
+                   "@/app/(app)/scrum/components/ProjectDndBoards.tsx",
+                   "@/app/(app)/scrum/components/ProjectForm.tsx",
+                   "@/app/(app)/scrum/components/ProjectSummaryCard.tsx",
+                   "@/app/(app)/scrum/components/SprintBoard.tsx",
+                   "@/app/(app)/scrum/components/TaskBoard.tsx",
+                   "@/app/(app)/scrum/components/UserStoryBoard.tsx",
                    "@/lib/scrum/access.ts",
                    "@/lib/scrum/defaults.ts",
                    "@/lib/scrum/json-io.ts",
@@ -60,8 +60,8 @@ ecosystem:       Scrum = [
                    "@/lib/scrum/schema.ts",
                    "@/lib/scrum/types.ts",
                  ]
-relatedFiles:    ["@/components/scrum/ProjectDndBoards.tsx",
-                  "@/components/scrum/DndBoard.tsx",
+relatedFiles:    ["@/app/(app)/scrum/components/ProjectDndBoards.tsx",
+                  "@/app/(app)/scrum/components/DndBoard.tsx",
                   "@/app/(app)/scrum/actions/dnd.ts",
                   "@/lib/scrum/queries.ts"]
 imports:         ["react", "next/navigation", "next/link", "lucide-react",
@@ -83,7 +83,7 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { loadScrumTree } from "@/lib/scrum/queries";
-import { ProjectDndBoards } from "@/components/scrum/ProjectDndBoards";
+import { ProjectDndBoards } from "@/app/(app)/scrum/components/ProjectDndBoards";
 import { Button } from "@/components/ui/button";
 
 async function DndContent({

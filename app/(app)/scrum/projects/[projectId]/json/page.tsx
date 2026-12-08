@@ -92,7 +92,7 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { loadScrumTree } from "@/lib/scrum/queries";
-import { ProjectJsonPanel } from "@/components/scrum/ProjectJsonPanel";
+import { ProjectJsonPanel } from "@/app/(app)/scrum/components/ProjectJsonPanel";
 import { Button } from "@/components/ui/button";
 
 async function JsonContent({

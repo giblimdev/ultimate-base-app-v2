@@ -38,15 +38,15 @@ ecosystem:       ScrumProjects = [
                    "@/lib/utils.ts",
                  ]
 relatedFiles:    ["@/app/(app)/scrum/actions/project.ts",
-                  "@/components/scrum/ScrumSortableView.tsx",
-                  "@/components/scrum/items/ProjectItem.tsx",
+                  "@/app/(app)/scrum/components/ScrumSortableView.tsx",
+                  "@/app/(app)/scrum/components/items/ProjectItem.tsx",
                   "@/lib/scrum/queries.ts",
                   "@/lib/scrum/view-mode.ts"]
 imports:         ["react", "@/lib/scrum/queries",
                   "@/lib/scrum/types", "@/lib/scrum/view-mode",
                   "@/app/(app)/scrum/actions/project",
-                  "@/components/scrum/ScrumSortableView",
-                  "@/components/scrum/items/ProjectItem"]
+                  "@/app/(app)/scrum/components/ScrumSortableView",
+                  "@/app/(app)/scrum/components/items/ProjectItem"]
 exports:         ["ProjectsView", "ProjectsViewProps"]
 useBy:           ["@/app/(app)/scrum/projects/page.tsx"]
 
@@ -68,8 +68,8 @@ import {
   reorderProjects,
   updateViewMode,
 } from "@/app/(app)/scrum/actions/project";
-import { ScrumSortableView } from "@/components/scrum/ScrumSortableView";
-import { ProjectItem } from "@/components/scrum/items/ProjectItem";
+import { ScrumSortableView } from "@/app/(app)/scrum/components/ScrumSortableView";
+import { ProjectItem } from "@/app/(app)/scrum/components/items/ProjectItem";
 
 export type ProjectsViewProps = {
   rows: ScrumListItem[];

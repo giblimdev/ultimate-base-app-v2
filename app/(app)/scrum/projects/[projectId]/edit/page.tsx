@@ -47,15 +47,15 @@ ecosystem:       Scrum = [
                    "@/app/(app)/scrum/projects/[projectId]/us/page.tsx",
                    "@/app/(app)/scrum/projects/new/page.tsx",
                    "@/app/(app)/scrum/projects/page.tsx",
-                   "@/components/scrum/EpicBoard.tsx",
-                   "@/components/scrum/FeatureBoard.tsx",
-                   "@/components/scrum/JsonEditor.tsx",
-                   "@/components/scrum/PersonaBoard.tsx",
-                   "@/components/scrum/ProjectForm.tsx",
-                   "@/components/scrum/ProjectSummaryCard.tsx",
-                   "@/components/scrum/SprintBoard.tsx",
-                   "@/components/scrum/TaskBoard.tsx",
-                   "@/components/scrum/UserStoryBoard.tsx",
+                   "@/app/(app)/scrum/components/EpicBoard.tsx",
+                   "@/app/(app)/scrum/components/FeatureBoard.tsx",
+                   "@/app/(app)/scrum/components/JsonEditor.tsx",
+                   "@/app/(app)/scrum/components/PersonaBoard.tsx",
+                   "@/app/(app)/scrum/components/ProjectForm.tsx",
+                   "@/app/(app)/scrum/components/ProjectSummaryCard.tsx",
+                   "@/app/(app)/scrum/components/SprintBoard.tsx",
+                   "@/app/(app)/scrum/components/TaskBoard.tsx",
+                   "@/app/(app)/scrum/components/UserStoryBoard.tsx",
                    "@/lib/scrum/access.ts",
                    "@/lib/scrum/defaults.ts",
                    "@/lib/scrum/json-io.ts",
@@ -65,14 +65,14 @@ ecosystem:       Scrum = [
                    "@/lib/scrum/types.ts",
                  ]
 relatedFiles:    ["@/lib/scrum/queries.ts",
-                  "@/components/scrum/ProjectForm.tsx",
+                  "@/app/(app)/scrum/components/ProjectForm.tsx",
                   "@/app/(app)/scrum/actions/project.ts",
                   "@/lib/scrum/schema.ts",
                   "@/app/(app)/scrum/projects/[projectId]/page.tsx"]
 imports:         ["react", "next/navigation", "next/link", "lucide-react",
                   "@/lib/scrum/queries",
                   "@/app/(app)/scrum/actions/project",
-                  "@/components/scrum/ProjectForm",
+                  "@/app/(app)/scrum/components/ProjectForm",
                   "@/lib/scrum/schema",
                   "@/components/ui/button"]
 exports:         ["default"]
@@ -90,7 +90,7 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { loadScrumTree } from "@/lib/scrum/queries";
 import { updateProject } from "@/app/(app)/scrum/actions/project";
-import { ProjectForm } from "@/components/scrum/ProjectForm";
+import { ProjectForm } from "@/app/(app)/scrum/components/ProjectForm";
 import type { CreateProjectInput } from "@/lib/scrum/schema";
 import { Button } from "@/components/ui/button";
 

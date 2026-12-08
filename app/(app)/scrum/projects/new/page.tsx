@@ -61,12 +61,12 @@ ecosystem:       Scrum = [
                    "@/lib/scrum/schema.ts",
                    "@/lib/scrum/types.ts",
                  ]
-relatedFiles:    ["@/components/scrum/ProjectForm.tsx",
+relatedFiles:    ["@/app/(app)/scrum/components/ProjectForm.tsx",
                   "@/app/(app)/scrum/actions/project.ts",
                   "@/lib/scrum/schema.ts",
                   "@/app/(app)/scrum/projects/page.tsx"]
 imports:         ["next/navigation", "sonner",
-                  "@/components/scrum/ProjectForm",
+                  "@/app/(app)/scrum/components/ProjectForm",
                   "@/app/(app)/scrum/actions/project",
                   "@/lib/scrum/schema"]
 exports:         ["default NewProjectPage"]
@@ -83,7 +83,7 @@ scriptChecked:   ✘false
 
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ProjectForm } from "@/components/scrum/ProjectForm";
+import { ProjectForm } from "@/app/(app)/scrum/components/ProjectForm";
 import { createProject } from "@/app/(app)/scrum/actions/project";
 import type { CreateProjectInput } from "@/lib/scrum/schema";
 

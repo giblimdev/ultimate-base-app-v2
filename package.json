@@ -1,6 +1,6 @@
 {
-  "name": "ultimate-base-app-v3",
-  "version": "0.2.1",
+  "name": "ultimate-base-app-v4",
+  "version": "0.2.2",
   "private": true,
   "scripts": {
     "dev": "next dev",

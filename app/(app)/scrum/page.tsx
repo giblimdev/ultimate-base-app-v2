@@ -42,9 +42,9 @@ relatedFiles:    ["@/components/scrum/ProjectSummaryCard.tsx",
                   "@/data/nav.ts",
                   "@/data/nav.json"]
 imports:         ["next/link", "lucide-react",
-                  "@/components/scrum/ProjectSummaryCard",
-                  "@/components/ui/badge", "@/components/ui/button",
-                  "@/components/ui/card", "@/components/ui/separator"]
+                  "@/app/(app)/scrum/components/ProjectSummaryCard",
+                  "@/app/(app)/components/ui/badge", "@/app/(app)/components/ui/button",
+                  "@/app/(app)/components/ui/card", "@/app/(app)/components/ui/separator"]
 exports:         ["default"]
 useBy:           []
 
@@ -74,7 +74,7 @@ import type { LucideIcon } from "lucide-react";
 import {
   ProjectSummaryCard,
   type ProjectSummary,
-} from "@/components/scrum/ProjectSummaryCard";
+} from "@/app/(app)/scrum/components/ProjectSummaryCard";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {

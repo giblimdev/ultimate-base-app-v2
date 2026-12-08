@@ -67,16 +67,16 @@ ecosystem:       Scrum = [
                  ]
 relatedFiles:    ["@/lib/scrum/queries.ts",
                   "@/lib/scrum/view-mode.ts",
-                  "@/components/scrum/EpicBoard.tsx",
+                  "@/app/(app)/scrum/components/EpicBoard.tsx",
                   "@/app/(app)/scrum/actions/project.ts",
                   "@/lib/scrum/types.ts",
                   "@/app/(app)/scrum/projects/[projectId]/page.tsx"]
 imports:         ["react", "next/navigation", "next/link", "lucide-react",
                   "@/lib/scrum/queries", "@/lib/scrum/view-mode",
                   "@/app/(app)/scrum/actions/project",
-                  "@/components/scrum/EpicBoard",
+                  "@/app/(app)/scrum/components/EpicBoard",
                   "@/lib/scrum/types",
-                  "@/components/ui/button"]
+                  "@/app/(app)/scrum/components/ui/button"]
 exports:         ["default"]
 useBy:           ["@/app/(app)/scrum/projects/[projectId]/project-detail-content.tsx"]
 
@@ -94,7 +94,7 @@ import { ArrowLeft } from "lucide-react";
 import { loadScrumTree } from "@/lib/scrum/queries";
 import { readProjectViewMode } from "@/lib/scrum/view-mode";
 import { updateViewMode } from "@/app/(app)/scrum/actions/project";
-import { EpicBoard } from "@/components/scrum/EpicBoard";
+import { EpicBoard } from "@/app/(app)/scrum/components/EpicBoard";
 import type { ViewMode } from "@/lib/scrum/types";
 import { Button } from "@/components/ui/button";
 

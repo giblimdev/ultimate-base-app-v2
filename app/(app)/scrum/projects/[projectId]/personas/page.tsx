@@ -97,7 +97,7 @@ import { ArrowLeft } from "lucide-react";
 import { loadScrumTree } from "@/lib/scrum/queries";
 import { readProjectViewMode } from "@/lib/scrum/view-mode";
 import { updateViewMode } from "@/app/(app)/scrum/actions/project";
-import { PersonaBoard } from "@/components/scrum/PersonaBoard";
+import { PersonaBoard } from "@/app/(app)/scrum/components/PersonaBoard";
 import type { ViewMode } from "@/lib/scrum/types";
 import { Button } from "@/components/ui/button";
 

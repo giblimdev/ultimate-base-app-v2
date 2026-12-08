@@ -67,14 +67,14 @@ ecosystem:       Scrum = [
                  ]
 relatedFiles:    ["@/lib/scrum/queries.ts",
                   "@/lib/scrum/view-mode.ts",
-                  "@/components/scrum/SprintBoard.tsx",
+                  "@/app/(app)/scrum/components/SprintBoard.tsx",
                   "@/app/(app)/scrum/actions/project.ts",
                   "@/lib/scrum/types.ts",
                   "@/app/(app)/scrum/projects/[projectId]/page.tsx"]
 imports:         ["react", "next/navigation", "next/link", "lucide-react",
                   "@/lib/scrum/queries", "@/lib/scrum/view-mode",
                   "@/app/(app)/scrum/actions/project",
-                  "@/components/scrum/SprintBoard",
+                  "@/app/(app)/scrum/components/SprintBoard",
                   "@/lib/scrum/types",
                   "@/components/ui/button"]
 exports:         ["default"]
@@ -94,7 +94,7 @@ import { ArrowLeft } from "lucide-react";
 import { loadScrumTree } from "@/lib/scrum/queries";
 import { readProjectViewMode } from "@/lib/scrum/view-mode";
 import { updateViewMode } from "@/app/(app)/scrum/actions/project";
-import { SprintBoard } from "@/components/scrum/SprintBoard";
+import { SprintBoard } from "@/app/(app)/scrum/components/SprintBoard";
 import type { ViewMode } from "@/lib/scrum/types";
 import { Button } from "@/components/ui/button";
 

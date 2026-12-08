@@ -74,15 +74,15 @@ ecosystem:       Scrum = [
                    "@/lib/scrum/types.ts",
                  ]
 relatedFiles:    ["@/lib/scrum/queries.ts",
-                  "@/components/scrum/ProjectSummaryCard.tsx",
-                  "@/components/scrum/DeleteProjectButton.tsx",
+                  "@/app/(app)/scrum/components/ProjectSummaryCard.tsx",
+                  "@/app/(app)/scrum/components/DeleteProjectButton.tsx",
                   "@/app/(app)/scrum/projects/[projectId]/page.tsx",
                   "@/app/(app)/scrum/projects/[projectId]/dnd/page.tsx",
                   "@/app/(app)/scrum/projects/[projectId]/edit/page.tsx"]
 imports:         ["next/link", "lucide-react", "@/lib/scrum/queries",
                   "@/lib/utils",
-                  "@/components/scrum/ProjectSummaryCard",
-                  "@/components/scrum/DeleteProjectButton",
+                  "@/app/(app)/scrum/components/ProjectSummaryCard",
+                  "@/app/(app)/scrum/components/DeleteProjectButton",
                   "@/components/ui/badge", "@/components/ui/button",
                   "@/components/ui/card"]
 exports:         ["ProjectDetailContent"]
@@ -112,8 +112,8 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { loadScrumTree } from "@/lib/scrum/queries";
-import { ProjectSummaryCard } from "@/components/scrum/ProjectSummaryCard";
-import { DeleteProjectButton } from "@/components/scrum/DeleteProjectButton";
+import { ProjectSummaryCard } from "@/app/(app)/scrum/components/ProjectSummaryCard";
+import { DeleteProjectButton } from "@/app/(app)/scrum/components/DeleteProjectButton";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
