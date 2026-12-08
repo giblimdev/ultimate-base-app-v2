@@ -1,5 +1,5 @@
 /*
-path :           app/superadmin/page.tsx
+path :           app/superadmin/page.tsx 
 tag :            ["superadmin", "rbac", "platform-role", "page", "dashboard"]
 projectId:       <UltimateBaseApp>
 type:            page

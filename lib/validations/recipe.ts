@@ -1,183 +1,258 @@
 /*
 path :           lib/validations/recipe.ts
-tag :            ["recipe", "validation", "zod", "allergen", "ingredient"]
+tag :            ["validation", "zod", "recipe", "client-safe"]
 projectId:       <UltimateBaseApp>
 type:            helper
-generic:         true
+generic:         false
 
-role:            Schémas Zod et types inférés pour le domaine Recipe. Aligné sur
-                 le schema.prisma réel (colonnes, pas de JSON). Fournit les noms
-                 attendus par app/actions/recipe/** (bulkImportRecipesSchema,
-                 BulkImportRecipesInput) ET par mes pages (importRecipesSchema,
-                 ImportRecipesInput). Pas de .default() : les valeurs par défaut
-                 sont gérées dans les formulaires (defaultValues) pour éviter
-                 l'incompatibilité zodResolver ↔ useForm.
+role:            Schémas Zod pour Recipe. CLIENT-SAFE : utilise UNITS,
+                 DIFFICULTIES, RECIPE_STATUSES de lib/constants.ts au lieu
+                 d'importer les enums Prisma runtime. Couvre le formulaire
+                 de création/édition (recipeCreateSchema / recipeUpdateSchema)
+                 et l'import JSON bulk (importRecipesSchema). Expose aussi
+                 CreateRecipeInput / UpdateRecipeInput (z.output, payloads
+                 validés pour les actions serveur) et BulkImportRecipesInput
+                 (alias sémantique pour les templates).
 
-flow:            Enums → schémas ligne → recipeContentSchema → createRecipeSchema
-                 (ajoute workspaceId/teamId) → updateRecipeSchema → schémas
-                 d'import (alias bulkImport) → types inférés.
+flow:            recipeCreateSchema.parse(input) → payload validé ;
+                 recipeUpdateSchema.parse({ ...input, id }) → payload maj ;
+                 importRecipesSchema.parse(json) → bulk prêt à persister.
 
 ecosystem:       Recipe = [
-                   "@/app/(app)/business/reciepe/[id]/edit/page.tsx",
-                   "@/app/(app)/business/reciepe/[id]/page.tsx",
-                   "@/app/(app)/business/reciepe/actions.ts",
-                   "@/app/(app)/business/reciepe/new/page.tsx",
-                   "@/app/(app)/business/reciepe/page.tsx",
-                   "@/app/(app)/business/reciepe/trash/page.tsx",
-                   "@/app/actions/recipe/bulkImportRecipes.ts",
-                   "@/app/actions/recipe/createRecipe.ts",
-                   "@/app/actions/recipe/hardDeleteRecipe.ts",
-                   "@/app/actions/recipe/reorderRecipes.ts",
-                   "@/app/actions/recipe/restoreRecipe.ts",
-                   "@/app/actions/recipe/softDeleteRecipe.ts",
-                   "@/app/actions/recipe/updateRecipe.ts",
-                   "@/components/recipe/DeleteRecipeButton.tsx",
-                   "@/components/recipe/HardDeleteRecipeButton.tsx",
-                   "@/components/recipe/RecipeCard.tsx",
-                   "@/components/recipe/RecipeForm.tsx",
-                   "@/components/recipe/RecipeImportExport.tsx",
-                   "@/components/recipe/RestoreRecipeButton.tsx",
-                   "@/lib/json-templates/recipe.ts",
-                   "@/lib/recipe/serialize-recipes.ts",
+                   "@/lib/constants.ts",
+                   "@/lib/validations/ingredient.ts",
                    "@/lib/validations/recipe.ts",
                  ]
-relatedFiles:    ["@/lib/db",
-                  "@/app/actions/recipe/createRecipe.ts",
-                  "@/app/actions/recipe/bulkImportRecipes.ts",
-                  "@/lib/json-templates/recipe.ts"]
-imports:         ["zod"]
-exports:         ["allergenEnum",
-                  "ingredientCategoryEnum",
-                  "recipeStatusEnum",
-                  "recipeDifficultyEnum",
-                  "recipeIngredientSchema",
-                  "recipeStepSchema",
-                  "recipeContentSchema",
-                  "createRecipeSchema",
-                  "updateRecipeSchema",
-                  "importRecipesSchema",
-                  "bulkImportRecipesSchema",
-                  "RecipeContentInput",
-                  "RecipeIngredientInput",
-                  "RecipeStepInput",
+relatedFiles:    ["@/lib/constants.ts",
+                  "@/lib/validations/ingredient.ts",
+                  "@/lib/generated/prisma/client"]
+imports:         ["zod",
+                  "@/lib/generated/prisma/client",
+                  "@/lib/constants",
+                  "@/lib/validations/ingredient"]
+exports:         ["recipeCreateSchema",
+                  "RecipeCreateInput",
                   "CreateRecipeInput",
+                  "recipeUpdateSchema",
+                  "RecipeUpdateInput",
                   "UpdateRecipeInput",
+                  "recipeStepLineSchema",
+                  "RecipeStepLineInput",
+                  "recipeLineSchema",
+                  "RecipeLineInput",
+                  "importRecipesSchema",
                   "ImportRecipesInput",
                   "BulkImportRecipesInput"]
-useBy:           ["@/app/(app)/business/reciepe/actions.ts",
-                  "@/app/actions/recipe/createRecipe.ts",
-                  "@/app/actions/recipe/bulkImportRecipes.ts",
-                  "@/app/actions/recipe/updateRecipe.ts",
-                  "@/components/recipe/RecipeForm.tsx",
-                  "@/lib/json-templates/recipe.ts",
-                  "@/lib/recipe/serialize-recipes.ts"]
+useBy:           ["@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/components/recipe-form.tsx",
+                  "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/[rslug]/edit/page.tsx",
+                  "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/action/recipe.ts",
+                  "@/lib/reciepe/serialize-recipes.ts",
+                  "@/lib/json-templates/recipe.ts"]
 
-userStories:     ["*en tant que développeur je veux des schémas Zod fiables pour les recettes"]
-status:          wip
+userStories:     ["*en tant qu'utilisateur je veux créer ou éditer une recette complète",
+                  "*en tant que développeur je veux importer des recettes en JSON"]
+status:          planned
 pathChecked:     ✘false
 metaDataChecked: ✘false
 scriptChecked:   ✘false
 */
+
 import { z } from "zod";
+import type {
+  Difficulty,
+  RecipeStatus,
+  Unit,
+} from "@/lib/generated/prisma/client";
+import {
+  DIFFICULTIES,
+  RECIPE_STATUSES,
+  UNITS,
+} from "@/lib/constants";
+import {
+  ingredientLineSchema,
+  type IngredientLineInput,
+} from "@/lib/validations/ingredient";
 
-export const allergenEnum = z.enum([
-  "CEREALS_GLUTEN",
-  "CRUSTACEANS",
-  "EGGS",
-  "FISH",
-  "PEANUTS",
-  "SOYBEANS",
-  "MILK",
-  "NUTS",
-  "CELERY",
-  "MUSTARD",
-  "SESAME",
-  "SULPHITES",
-  "LUPIN",
-  "MOLLUSCS",
-]);
+// ─────────────────────────────────────────────────────────────────────────────
+// Helpers (mêmes conventions que lib/validations/ingredient.ts)
+// ─────────────────────────────────────────────────────────────────────────────
 
-export const ingredientCategoryEnum = z.enum([
-  "MEAT",
-  "FISH",
-  "SEAFOOD",
-  "VEGETABLE",
-  "FRUIT",
-  "DAIRY",
-  "EGG",
-  "CEREAL_STARCH",
-  "LEGUME",
-  "FAT_OIL",
-  "BEVERAGE",
-  "COMPOSITE_DISH",
-  "SPICE_SAUCE",
-  "ADDITIVE",
-  "OTHER",
-]);
+function requiredString(min: number, max: number, field: string) {
+  return z
+    .string({
+      error: (issue) =>
+        issue.input === undefined
+          ? `${field} est requis`
+          : `${field} doit être du texte`,
+    })
+    .trim()
+    .min(min, `${field} doit contenir au moins ${min} caractère(s)`)
+    .max(max, `${field} ne peut pas dépasser ${max} caractères`);
+}
 
-export const recipeStatusEnum = z.enum(["DRAFT", "PUBLISHED", "ARCHIVED"]);
-export const recipeDifficultyEnum = z.enum(["EASY", "MEDIUM", "HARD"]);
-
-export const recipeIngredientSchema = z.object({
-  ingredientCategory: ingredientCategoryEnum,
-  name: z.string().trim().min(1, "Nom requis").max(120),
-  description: z.string().trim().max(500).nullable(),
-  quantity: z.number().nonnegative().nullable(),
-  unit: z.string().trim().max(30).nullable(),
-  position: z.number().int().nonnegative(),
-  allergen: z.array(allergenEnum),
-});
-
-export const recipeStepSchema = z.object({
-  position: z.number().int().positive(),
-  instruction: z.string().trim().min(1, "Instruction requise").max(2000),
-  durationMin: z.number().int().nonnegative().nullable(),
-});
-
-export const recipeContentSchema = z.object({
-  title: z.string().trim().min(1, "Titre requis").max(160),
-  slug: z
+function optionalString(max: number, field: string) {
+  return z
     .string()
     .trim()
-    .min(1, "Slug requis")
-    .max(160)
-    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Slug invalide (kebab-case)"),
-  description: z.string().trim().max(2000).nullable(),
-  category: z.string().trim().min(1).max(60),
-  cuisine: z.string().trim().min(1).max(60),
-  difficulty: recipeDifficultyEnum,
-  language: z.string().trim().min(2).max(8),
-  status: recipeStatusEnum,
+    .max(max, `${field} ne peut pas dépasser ${max} caractères`)
+    .transform((value) => (value === "" ? undefined : value))
+    .nullish();
+}
+
+const displayOrderSchema = z
+  .number({ error: "L'ordre doit être un nombre" })
+  .int("L'ordre doit être un entier")
+  .min(0, "L'ordre ne peut pas être négatif")
+  .default(0);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Sous-schémas du formulaire de recette
+// ─────────────────────────────────────────────────────────────────────────────
+
+const recipeIngredientSchema = z.object({
+  name: requiredString(1, 120, "Le nom de l'ingrédient"),
+  description: optionalString(500, "La description"),
+  quantity: z
+    .number({ error: "La quantité doit être un nombre" })
+    .nonnegative("La quantité ne peut pas être négative")
+    .nullable(),
+  unit: z.enum(UNITS, { error: "Unité invalide" }).nullish(),
+  displayOrder: displayOrderSchema,
+  ingredientId: z.cuid("Identifiant d'ingrédient invalide").nullish(),
+});
+
+const recipeStepSchema = z.object({
+  instruction: requiredString(1, 2000, "L'instruction"),
+  durationMin: z
+    .number({ error: "La durée doit être un nombre" })
+    .int("La durée doit être un entier")
+    .nonnegative("La durée ne peut pas être négative")
+    .nullish(),
+  displayOrder: displayOrderSchema,
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Schéma de création (formulaire)
+// ─────────────────────────────────────────────────────────────────────────────
+
+export const recipeCreateSchema = z.object({
+  title: requiredString(1, 200, "Le titre"),
+  slug: requiredString(1, 200, "Le slug").optional(),
+  description: optionalString(2000, "La description"),
+  imageUrl: z.url("L'URL de l'image est invalide").nullish(),
+  category: optionalString(80, "La catégorie"),
+  cuisine: optionalString(80, "La cuisine"),
+  difficulty: z
+    .enum(DIFFICULTIES, { error: "Difficulté invalide" })
+    .default("MEDIUM"),
+  language: z
+    .string()
+    .trim()
+    .max(10, "La langue ne peut pas dépasser 10 caractères")
+    .default("fr"),
+  servings: z
+    .number({ error: "Le nombre de portions doit être un nombre" })
+    .int("Le nombre de portions doit être un entier")
+    .positive("Le nombre de portions doit être strictement positif")
+    .nullish(),
+  yieldQuantity: z
+    .number({ error: "La quantité produite doit être un nombre" })
+    .nonnegative("La quantité produite ne peut pas être négative")
+    .nullish(),
+  yieldUnit: z.enum(UNITS, { error: "Unité invalide" }).nullish(),
+  unitEstimatedCost: z
+    .number({ error: "Le coût estimé doit être un nombre" })
+    .nonnegative("Le coût estimé ne peut pas être négatif")
+    .nullish(),
+  status: z
+    .enum(RECIPE_STATUSES, { error: "Statut invalide" })
+    .default("DRAFT"),
+  prepMinutes: z
+    .number({ error: "Le temps de préparation doit être un nombre" })
+    .int("Le temps de préparation doit être un entier")
+    .nonnegative("Le temps de préparation ne peut pas être négatif")
+    .nullish(),
+  cookMinutes: z
+    .number({ error: "Le temps de cuisson doit être un nombre" })
+    .int("Le temps de cuisson doit être un entier")
+    .nonnegative("Le temps de cuisson ne peut pas être négatif")
+    .nullish(),
+  ingredients: z.array(recipeIngredientSchema).default([]),
+  steps: z.array(recipeStepSchema).default([]),
+});
+
+/** Type d'entrée du formulaire de création (ce que RHF manipule). */
+export type RecipeCreateInput = z.input<typeof recipeCreateSchema>;
+
+/** Payload validé par `recipeCreateSchema.parse()` — destiné aux actions. */
+export type CreateRecipeInput = z.output<typeof recipeCreateSchema>;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Schéma de mise à jour — identique à la création + `id` requis
+// ─────────────────────────────────────────────────────────────────────────────
+
+export const recipeUpdateSchema = recipeCreateSchema.extend({
+  id: z.cuid("Identifiant de recette invalide"),
+});
+
+/** Type d'entrée du formulaire d'édition (ce que RHF manipule). */
+export type RecipeUpdateInput = z.input<typeof recipeUpdateSchema>;
+
+/** Payload validé par `recipeUpdateSchema.parse()` — destiné aux actions. */
+export type UpdateRecipeInput = z.output<typeof recipeUpdateSchema>;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Import JSON bulk — consommé par lib/reciepe/serialize-recipes.ts
+// et lib/json-templates/recipe.ts
+// ─────────────────────────────────────────────────────────────────────────────
+
+export const recipeStepLineSchema = z.object({
+  position: z
+    .number({ error: "La position doit être un nombre" })
+    .int("La position doit être un entier")
+    .nonnegative("La position ne peut pas être négative"),
+  instruction: requiredString(1, 2000, "L'instruction"),
+  durationMin: z
+    .number({ error: "La durée doit être un nombre" })
+    .int("La durée doit être un entier")
+    .nonnegative("La durée ne peut pas être négative")
+    .nullable(),
+});
+
+export type RecipeStepLineInput = z.infer<typeof recipeStepLineSchema>;
+
+export const recipeLineSchema = z.object({
+  workspaceId: z.cuid("Identifiant de workspace invalide").nullable(),
+  teamId: z.cuid("Identifiant d'équipe invalide").nullable(),
+  title: requiredString(1, 200, "Le titre"),
+  slug: requiredString(1, 200, "Le slug"),
+  description: z.string().max(2000).nullable(),
+  category: z.string().max(80).nullable(),
+  cuisine: z.string().max(80).nullable(),
+  difficulty: z.enum(DIFFICULTIES, { error: "Difficulté invalide" }),
+  language: z.string().max(10).nullable(),
+  status: z.enum(RECIPE_STATUSES, { error: "Statut invalide" }),
   prepMinutes: z.number().int().nonnegative().nullable(),
   cookMinutes: z.number().int().nonnegative().nullable(),
   servings: z.number().int().positive().nullable(),
-  displayOrder: z.number().int().nonnegative(),
-  allergen: z.array(allergenEnum),
-  ingredients: z.array(recipeIngredientSchema),
-  steps: z.array(recipeStepSchema),
+  displayOrder: z.number().int().nonnegative().default(0),
+  allergen: z.array(z.string().min(1)).default([]),
+  ingredients: z
+    .array(ingredientLineSchema)
+    .min(1, "Au moins un ingrédient requis"),
+  steps: z.array(recipeStepLineSchema).min(1, "Au moins une étape requise"),
 });
 
-export const createRecipeSchema = recipeContentSchema.extend({
-  workspaceId: z.string().cuid().nullable(),
-  teamId: z.string().cuid().nullable(),
-});
-
-export const updateRecipeSchema = recipeContentSchema.extend({
-  id: z.string().cuid(),
-  workspaceId: z.string().cuid().nullable(),
-  teamId: z.string().cuid().nullable(),
-});
+export type RecipeLineInput = z.infer<typeof recipeLineSchema>;
 
 export const importRecipesSchema = z.object({
-  recipes: z.array(createRecipeSchema),
+  recipes: z.array(recipeLineSchema).min(1, "Au moins une recette requise"),
 });
 
-export const bulkImportRecipesSchema = importRecipesSchema;
-
-export type RecipeIngredientInput = z.infer<typeof recipeIngredientSchema>;
-export type RecipeStepInput = z.infer<typeof recipeStepSchema>;
-export type RecipeContentInput = z.infer<typeof recipeContentSchema>;
-export type CreateRecipeInput = z.infer<typeof createRecipeSchema>;
-export type UpdateRecipeInput = z.infer<typeof updateRecipeSchema>;
 export type ImportRecipesInput = z.infer<typeof importRecipesSchema>;
+
+/** Alias sémantique pour les templates JSON (même structure). */
 export type BulkImportRecipesInput = ImportRecipesInput;
+
+/** Réexport pratique pour les consommateurs qui itèrent sur les lignes. */
+export type { IngredientLineInput };

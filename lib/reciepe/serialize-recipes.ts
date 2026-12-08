@@ -6,43 +6,32 @@ type:            helper
 generic:         true
 
 role:            Sérialise des Recipe (Prisma, relations ingredients/steps
-                 incluses) en JSON compatible avec importRecipesSchema /
-                 bulkImportRecipesSchema. Produit workspaceId et teamId (requis
-                 par createRecipeSchema utilisé dans l'import). Ne lève jamais
-                 côté export. Fournit aussi parseRecipesJson.
+                 incluses) en JSON compatible avec importRecipesSchema.
+                 Produit workspaceId et teamId (requis par recipeLineSchema
+                 utilisé dans l'import). Ne lève jamais côté export. Fournit
+                 aussi parseRecipesJson.
+                 IMPORTANT : mappe vers RecipeLineInput (format BULK import),
+                 PAS vers CreateRecipeInput (format FORMULAIRE) — les deux
+                 structures diffèrent : position vs displayOrder,
+                 ingredientCategory vs ingredientId, allergen top-level vs
+                 par-ligne.
 
 flow:            serializeRecipesToImportJson(recipes) → map →
-                 CreateRecipeInput[] → { recipes } → JSON.stringify
+                 RecipeLineInput[] → { recipes } → JSON.stringify
                  parseRecipesJson(raw) → JSON.parse → importRecipesSchema.parse
 
 ecosystem:       Recipe = [
-                   "@/app/(app)/business/reciepe/[id]/edit/page.tsx",
-                   "@/app/(app)/business/reciepe/[id]/page.tsx",
-                   "@/app/(app)/business/reciepe/actions.ts",
-                   "@/app/(app)/business/reciepe/new/page.tsx",
-                   "@/app/(app)/business/reciepe/page.tsx",
-                   "@/app/(app)/business/reciepe/trash/page.tsx",
-                   "@/app/actions/recipe/bulkImportRecipes.ts",
-                   "@/app/actions/recipe/createRecipe.ts",
-                   "@/app/actions/recipe/hardDeleteRecipe.ts",
-                   "@/app/actions/recipe/reorderRecipes.ts",
-                   "@/app/actions/recipe/restoreRecipe.ts",
-                   "@/app/actions/recipe/softDeleteRecipe.ts",
-                   "@/app/actions/recipe/updateRecipe.ts",
-                   "@/components/recipe/DeleteRecipeButton.tsx",
-                   "@/components/recipe/HardDeleteRecipeButton.tsx",
-                   "@/components/recipe/RecipeCard.tsx",
-                   "@/components/recipe/RecipeForm.tsx",
-                   "@/components/recipe/RecipeImportExport.tsx",
-                   "@/components/recipe/RestoreRecipeButton.tsx",
-                   "@/lib/json-templates/recipe.ts",
                    "@/lib/recipe/serialize-recipes.ts",
                    "@/lib/validations/recipe.ts",
+                   "@/lib/validations/ingredient.ts",
+                   "@/lib/json-templates/recipe.ts",
                  ]
 relatedFiles:    ["@/lib/validations/recipe.ts",
+                  "@/lib/validations/ingredient.ts",
                   "@/app/(app)/business/reciepe/page.tsx",
                   "@/components/recipe/RecipeImportExport.tsx"]
-imports:         ["@/lib/validations/recipe"]
+imports:         ["@/lib/validations/recipe",
+                  "@/lib/validations/ingredient"]
 exports:         ["serializeRecipesToImportJson", "parseRecipesJson"]
 useBy:           ["@/app/(app)/business/reciepe/page.tsx",
                   "@/components/recipe/RecipeImportExport.tsx"]
@@ -55,9 +44,11 @@ scriptChecked:   ✘false
 */
 import {
   importRecipesSchema,
-  type CreateRecipeInput,
+  type RecipeLineInput,
+  type RecipeStepLineInput,
   type ImportRecipesInput,
 } from "@/lib/validations/recipe";
+import type { IngredientLineInput } from "@/lib/validations/ingredient";
 
 type RecipeRowWithRelations = {
   id: string;
@@ -96,34 +87,33 @@ export function serializeRecipesToImportJson(
   recipes: RecipeRowWithRelations[],
 ): string {
   const payload: ImportRecipesInput = {
-    recipes: recipes.map<CreateRecipeInput>((r) => ({
+    recipes: recipes.map<RecipeLineInput>((r) => ({
       workspaceId: r.workspaceId,
       teamId: r.teamId,
       title: r.title,
       slug: r.slug,
-      description: r.description ?? null,
+      description: r.description,
       category: r.category,
       cuisine: r.cuisine,
-      difficulty: r.difficulty as CreateRecipeInput["difficulty"],
+      difficulty: r.difficulty as RecipeLineInput["difficulty"],
       language: r.language,
-      status: r.status as CreateRecipeInput["status"],
+      status: r.status as RecipeLineInput["status"],
       prepMinutes: r.prepMinutes,
       cookMinutes: r.cookMinutes,
       servings: r.servings,
       displayOrder: r.displayOrder,
-      allergen: r.allergen as CreateRecipeInput["allergen"],
-      ingredients: r.ingredients.map((ing) => ({
+      allergen: r.allergen,
+      ingredients: r.ingredients.map<IngredientLineInput>((ing) => ({
         ingredientCategory:
-          ing.ingredientCategory as CreateRecipeInput["ingredients"][number]["ingredientCategory"],
+          ing.ingredientCategory as IngredientLineInput["ingredientCategory"],
         name: ing.name,
         description: ing.description,
         quantity: ing.quantity,
-        unit: ing.unit,
+        unit: ing.unit as IngredientLineInput["unit"],
         position: ing.position,
-        allergen:
-          ing.allergen as CreateRecipeInput["ingredients"][number]["allergen"],
+        allergen: ing.allergen,
       })),
-      steps: r.steps.map((s) => ({
+      steps: r.steps.map<RecipeStepLineInput>((s) => ({
         position: s.position,
         instruction: s.instruction,
         durationMin: s.durationMin,

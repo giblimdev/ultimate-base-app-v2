@@ -16,22 +16,10 @@ flow:            serializeIngredientsToImportJson(recipeId, ingredients) →
                  parseIngredientsJson(raw) → JSON.parse → importIngredientsSchema.parse
 
 ecosystem:       Ingredient = [
-                   "@/app/(app)/business/reciepe/ingredients/[id]/edit/page.tsx",
-                   "@/app/(app)/business/reciepe/ingredients/actions.ts",
-                   "@/app/(app)/business/reciepe/ingredients/new/page.tsx",
-                   "@/app/(app)/business/reciepe/ingredients/page.tsx",
-                   "@/app/(app)/business/reciepe/ingredients/trash/page.tsx",
-                   "@/components/ingredient/DeleteIngredientButton.tsx",
-                   "@/components/ingredient/HardDeleteIngredientButton.tsx",
-                   "@/components/ingredient/IngredientCard.tsx",
-                   "@/components/ingredient/IngredientForm.tsx",
-                   "@/components/ingredient/IngredientImportExport.tsx",
-                   "@/components/ingredient/RestoreIngredientButton.tsx",
                    "@/lib/ingredient/serialize-ingredients.ts",
                    "@/lib/validations/ingredient.ts",
                  ]
-relatedFiles:    ["@/lib/validations/ingredient",
-                  "@/app/(app)/business/reciepe/ingredients/page.tsx"]
+relatedFiles:    ["@/lib/validations/ingredient"]
 imports:         ["@/lib/validations/ingredient"]
 exports:         ["serializeIngredientsToImportJson",
                   "parseIngredientsJson"]
@@ -72,7 +60,7 @@ export function serializeIngredientsToImportJson(
       name: ing.name,
       description: ing.description,
       quantity: ing.quantity,
-      unit: ing.unit,
+      unit: ing.unit as IngredientLineInput["unit"],
       position: ing.position,
       allergen: ing.allergen as IngredientLineInput["allergen"],
     })),

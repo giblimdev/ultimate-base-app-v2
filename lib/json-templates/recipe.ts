@@ -3,7 +3,7 @@ path :           lib/json-templates/recipe.ts
 tag :            ["recipe", "json-template", "export", "import"]
 projectId:       <UltimateBaseApp>
 type:            helper
-generic:         true
+generic:         true 
 
 role:            Modèle JSON vide pour l'import bulk de recettes. Fournit un
                  objet BulkImportRecipesInput prêt à être copié/téléchargé par

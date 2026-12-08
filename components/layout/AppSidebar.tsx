@@ -7,20 +7,26 @@ type:            component
 generic:         true
 
 role:            Sidebar de navigation globale, persistante sur desktop et
-                 accessible via Sheet sur mobile. Liste les modules de
-                 NAV_MODULES filtrés par platformRole (prop) : un module
-                 avec requiresPlatformRole n'est affiché que si le rôle
-                 courant a un rang supérieur ou égal. Met en évidence le
-                 module actif via usePathname. Masque les items "planned"
-                 derrière un badge discret. Composant client justifié par
-                 usePathname et l'état du Sheet mobile. Le platformRole
-                 est fourni par app/layout.tsx (Server Component) pour
-                 éviter un appel session côté client.
+                 accessible via Sheet sur mobile. Tous les modules de
+                 NAV_MODULES sont affichés SANS filtrage RBAC pour l'instant :
+                 le filtrage par platformRole (filterNavForRole) est
+                 volontairement désactivé tant que Better Auth n'est pas
+                 complètement branché côté layout serveur. La prop
+                 platformRole reste exposée pour ne pas casser les appels
+                 existants et pour permettre la réactivation du filtre en
+                 changeant une seule ligne (voir TODO ci-dessous).
 
-flow:            AppSidebar({ platformRole }) → filterNavForRole(
-                 NAV_MODULES, platformRole) → usePathname →
-                 getNavItemByPath → rendu desktop + mobile → mapping des
-                 modules filtrés → SidebarMenuButton actif si pathname
+                 ⚠️ Quand le RBAC sera réactivé :
+                   1. Décommenter la ligne `const modules = filterNavForRole(...)`
+                   2. Supprimer la ligne `const modules = NAV_MODULES;`
+                   3. L'import `filterNavForRole` est déjà en place
+                 La sécurité réelle côté page est indépendante : chaque layout
+                 /superadmin/* devra vérifier le rôle serveur, sinon la
+                 navigation est cosmétique.
+
+flow:            AppSidebar({ platformRole }) → NAV_MODULES (sans filtre) →
+                 usePathname → getNavItemByPath → rendu desktop + mobile →
+                 mapping des modules → SidebarMenuButton actif si pathname
                  match.
 
 ecosystem:       Navigation = [
@@ -83,7 +89,14 @@ type AppSidebarProps = {
 
 export function AppSidebar({ platformRole }: AppSidebarProps) {
   const pathname = usePathname();
-  const modules = filterNavForRole(NAV_MODULES, platformRole);
+  // TODO(rbac) : réactiver le filtrage quand Better Auth sera branché
+  // côté layout serveur. Décommenter la ligne ci-dessous et supprimer la
+  // suivante. En attendant, TOUS les modules sont visibles (y compris
+  // Superadmin) — c'est volontaire pour le développement.
+  //
+  // const modules = filterNavForRole(NAV_MODULES, platformRole);
+  const modules = NAV_MODULES;
+  void filterNavForRole; // silence l'import inutilisé tant que le TODO est en place
 
   return (
     <aside
@@ -102,7 +115,11 @@ export function AppSidebar({ platformRole }: AppSidebarProps) {
 export function MobileNavTrigger({ platformRole }: AppSidebarProps) {
   const pathname = usePathname();
   const [open, setOpen] = React.useState(false);
-  const modules = filterNavForRole(NAV_MODULES, platformRole);
+  // TODO(rbac) : même remarque que dans AppSidebar ci-dessus.
+  //
+  // const modules = filterNavForRole(NAV_MODULES, platformRole);
+  const modules = NAV_MODULES;
+  void filterNavForRole;
 
   return (
     <Sheet open={open} onOpenChange={setOpen}>

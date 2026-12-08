@@ -12,7 +12,7 @@ role:            Types partagés du module Recettes : Recipe, Ingredient,
                  SaveReciepes (champ JsonB saveReciepes).
 
 flow:            importé par schema.ts, queries.ts, mutations.ts, io.ts,
-                 files.ts et les composants UI.
+                 files.ts et les composants UI. 
 
 --- GUIDE IA ---
 INTERDIT : ✘ Ne pas renommer les champs sans migrer data/*.json.

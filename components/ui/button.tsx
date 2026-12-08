@@ -1,6 +1,40 @@
-import { Button as ButtonPrimitive } from "@base-ui/react/button"
-import { cva, type VariantProps } from "class-variance-authority"
-import { cn } from "cn"
+/*
+path :           components/ui/button.tsx
+tag :            ["ui", "button", "base-ui", "primitive"]
+projectId:       <UltimateBaseApp>
+type :           component
+generic:         false
+
+role:            Primitive Button basée sur Base UI. Enrobe ButtonPrimitive
+                 et applique buttonVariants. Détecte automatiquement quand
+                 `render` est fourni (ex: <Link>) et force nativeButton=false
+                 pour éviter l'avertissement Base UI
+                 "A component that acts as a button expected a native <button>".
+                 Si aucun render n'est fourni, nativeButton conserve la valeur
+                 passée (ou reste true par défaut côté Base UI).
+
+flow:            props (variant, size, render, nativeButton, …) →
+                 nativeButton = render ? false : nativeButton →
+                 <ButtonPrimitive className={buttonVariants(...)} />.
+
+ecosystem:       UI = ["@/components/ui/button.tsx"]
+relatedFiles:    []
+imports:         ["@base-ui/react/button",
+                  "class-variance-authority",
+                  "cn"]
+exports:         ["Button", "buttonVariants"]
+useBy:           ["nombreux composants et pages"]
+
+userStories:     ["*en tant que développeur je veux utiliser <Button render={<Link>}> sans avertissement Base UI"]
+status:          wip
+pathChecked:     ✘false
+metaDataChecked: ✘false
+scriptChecked:   ✘false
+*/
+
+import { Button as ButtonPrimitive } from "@base-ui/react/button";
+import { cva, type VariantProps } from "class-variance-authority";
+import { cn } from "cn";
 
 const buttonVariants = cva(
   "group/button inline-flex shrink-0 items-center justify-center rounded-lg border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
@@ -36,22 +70,26 @@ const buttonVariants = cva(
       variant: "default",
       size: "default",
     },
-  }
-)
+  },
+);
 
 function Button({
   className,
   variant = "default",
   size = "default",
+  render,
+  nativeButton,
   ...props
 }: ButtonPrimitive.Props & VariantProps<typeof buttonVariants>) {
   return (
     <ButtonPrimitive
       data-slot="button"
       className={cn(buttonVariants({ variant, size, className }))}
+      render={render}
+      nativeButton={render ? false : nativeButton}
       {...props}
     />
-  )
+  );
 }
 
-export { Button, buttonVariants }
+export { Button, buttonVariants };

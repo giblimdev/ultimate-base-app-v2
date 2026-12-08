@@ -18,9 +18,9 @@ role:            Source de vérité unique de la navigation globale de
                  ce rôle plateforme (ou supérieur). Le filtrage est
                  appliqué côté client par AppSidebar ; la sécurité réelle
                  sera ajoutée côté serveur via layout.tsx quand Better
-                 Auth sera installé. Le module Scrum expose désormais
-                 Vue d'ensemble, Projets, Sprints, User Stories et Epics
-                 (d'où l'ajout de FolderKanban au registre ICONS).
+                 Auth sera installé. LinkIcon ajoutée (alias de Link) pour
+                 l'item dev « Ia link » — l'alias évite toute collision
+                 avec next/link.
 
 flow:            data/nav.json → import navJson → map icons via ICONS →
                  NAV_MODULES (NavModule[]) → filterNavForRole(role) dans
@@ -58,15 +58,20 @@ scriptChecked:   ✔true
 */
 import type { LucideIcon } from "lucide-react";
 import {
+  AlertTriangle,
   Briefcase,
   Building2,
   CalendarRange,
+  Carrot,
+  ChefHat,
   Database,
   FileCode2,
+  FilePlus,
   FolderKanban,
   GitBranch,
   History as HistoryIcon,
   LayoutDashboard,
+  Link as LinkIcon,
   ListChecks,
   ListTodo,
   Settings,
@@ -89,6 +94,10 @@ export type NavItem = {
   icon: LucideIcon;
   status: NavStatus;
   description?: string;
+  /** Si true, href est un template de route (ex: /[wslug]/…). */
+  hrefTemplate?: boolean;
+  /** Paramètres de contexte pour les routes templatées. */
+  context?: string[];
 };
 
 export type NavModule = {
@@ -103,15 +112,20 @@ export type NavModule = {
 };
 
 const ICONS = {
+  AlertTriangle,
   Briefcase,
   Building2,
   CalendarRange,
+  Carrot,
+  ChefHat,
   Database,
   FileCode2,
+  FilePlus,
   FolderKanban,
   GitBranch,
   History: HistoryIcon,
   LayoutDashboard,
+  Link: LinkIcon,
   ListChecks,
   ListTodo,
   Settings,
@@ -129,6 +143,8 @@ type RawNavItem = {
   icon: IconName;
   status: NavStatus;
   description?: string;
+  hrefTemplate?: boolean;
+  context?: string[];
 };
 
 type RawNavModule = {
