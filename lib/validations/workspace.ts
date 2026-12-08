@@ -1,6 +1,6 @@
 /*
 path :           lib/validations/workspace.ts
-tag :            ["workspace", "tenant", "team", "validation", "zod", "slug"]
+tag :            ["workspace", "tenant", "team", "validation", "zod", "slug", "image"]
 projectId:       <UltimateBaseApp>
 type:            helper
 generic:         true
@@ -9,19 +9,21 @@ role:            Schémas Zod du domaine Workspace (tenant) et Team.
                  Couvre : création, mise à jour, soft/hard delete, bulk import.
                  Aligné sur le schéma Prisma réel : Workspace n'a pas de
                  deletedAt → soft delete via status ARCHIVED. Team a
-                 displayOrder, slug, @@unique([workspaceId, slug]).
+                 displayOrder, slug, imageUrl, @@unique([workspaceId, slug]).
                  IMPORTANT : le slug d'une Team n'est PAS dans le schéma
                  d'entrée — il est généré côté serveur dans createTeam à
                  partir du name (slugify + ensureUniqueSlug).
+                 `imageUrl` accepte une URL http(s) OU une data URL base64
+                 (image choisie depuis le device), limite 5 000 000 chars.
 flow:            workspaceBaseSchema → createWorkspaceSchema →
                  updateWorkspaceSchema → bulkImportWorkspacesSchema ;
-                 teamBaseSchema (sans slug) → createTeamSchema →
-                 updateTeamSchema.
+                 teamBaseSchema (sans slug, avec imageUrl) → createTeamSchema
+                 → updateTeamSchema.
 ecosystem:       Workspace = [
                    "@/app/(app)/business/workspace/[wslug]/edit/page.tsx",
                    "@/app/(app)/business/workspace/[wslug]/page.tsx",
-                   "@/app/(app)/business/workspace/[wslug]/teams/[teamId]/edit/page.tsx",
-                   "@/app/(app)/business/workspace/[wslug]/teams/[teamId]/page.tsx",
+                   "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/edit/page.tsx",
+                   "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/page.tsx",
                    "@/app/(app)/business/workspace/[wslug]/teams/new/page.tsx",
                    "@/app/(app)/business/workspace/[wslug]/teams/page.tsx",
                    "@/app/(app)/business/workspace/new/page.tsx",
@@ -66,13 +68,33 @@ useBy:           ["@/app/actions/workspace/createWorkspace.ts",
                   "@/components/workspace/TeamForm.tsx"]
 
 userStories:     ["*en tant que je veux valider les workspaces et les teams côté serveur",
-                  "*en tant que je veux que le slug des équipes soit généré automatiquement"]
+                  "*en tant que je veux que le slug des équipes soit généré automatiquement",
+                  "*en tant que je veux ajouter une image à une équipe"]
 status:          wip
 pathChecked:     ✔true
 metaDataChecked: ✔true
 scriptChecked:   ✔true
 */
 import { z } from "zod";
+
+/* ─────────────────────────────────────────────
+   Image URL — accepte http(s):// ou data:image/...;base64,...
+   ─────────────────────────────────────────────
+   Même règle que pour MenuItem : une data URL n'est pas une "URL"
+   au sens de z.string().url(), donc on valide le préfixe. Limite
+   5 000 000 caractères (≈ 3,7 Mo binaire) pour les images base64
+   compressées côté client.
+   ───────────────────────────────────────────── */
+const IMAGE_URL_REGEX = /^(https?:\/\/|data:image\/[a-z0-9.+-]+;base64,)/i;
+
+const imageUrlSchema = z
+  .string()
+  .trim()
+  .max(5_000_000, "Image trop lourde (5 Mo max en base64)")
+  .regex(
+    IMAGE_URL_REGEX,
+    "URL invalide : http(s):// ou data:image/...;base64,... attendu",
+  );
 
 /* ─────────────────────────────────────────────
    Workspace
@@ -114,11 +136,13 @@ export type BulkImportWorkspacesInput = z.infer<
    dans createTeam (slugify(name) + ensureUniqueSlug dans le périmètre
    workspaceId). En édition, le slug reste figé (les URLs partagées ne
    cassent pas quand on renomme une équipe).
+   `imageUrl` est optionnel (URL http(s) ou data URL base64).
    ───────────────────────────────────────────── */
 const teamBaseSchema = z.object({
   workspaceId: z.string().cuid("Workspace invalide"),
   name: z.string().trim().min(1, "Le nom est requis").max(120),
   description: z.string().trim().max(1000).optional().nullable(),
+  imageUrl: imageUrlSchema.optional().nullable(),
   displayOrder: z.number().int().nonnegative().default(0),
   status: z.enum(["ACTIVE", "INACTIVE", "ARCHIVED"]).default("ACTIVE"),
 });

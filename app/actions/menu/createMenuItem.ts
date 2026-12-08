@@ -10,10 +10,13 @@ role:            Server Action de création d'un MenuItem (plat).
                  vide, on crée le plat sans vérification d'intégrité ; si
                  `Section` est fournie, on vérifie qu'elle correspond à un
                  MenuSection.name actif pour ce teamId.
+                 DÉDOUBLONNAGE : refuse la création si un plat du même nom
+                 existe déjà pour ce restaurant (évite les doublons quand
+                 on applique deux fois le même JSON).
 flow:            "use server" → createMenuItemSchema →
-                 si Section non vide, menuSection.findFirst({ teamId,
-                 name: Section, status != ARCHIVED }) → si absent, erreur →
-                 prisma.menuItem.create → revalidatePath (/menu).
+                 si Section non vide, menuSection.findFirst → si absent,
+                 erreur → menuItem.findFirst({ teamId, name }) → si existe,
+                 erreur → prisma.menuItem.create → revalidatePath (/menu).
 ecosystem:       Menu = [ ...voir lib/validations/menu.ts... ]
 relatedFiles:    ["@/lib/validations/menu", "@/lib/db"]
 imports:         ["server-only", "@/lib/validations/menu", "@/lib/db",
@@ -21,7 +24,8 @@ imports:         ["server-only", "@/lib/validations/menu", "@/lib/db",
 exports:         ["createMenuItem"]
 useBy:           ["@/components/menu/MenuItemForm.tsx"]
 
-userStories:     ["*en tant que je veux ajouter un plat à une section"]
+userStories:     ["*en tant que je veux ajouter un plat à une section",
+                  "*en tant que je veux éviter les doublons"]
 status:          wip
 pathChecked:     ✔true
 metaDataChecked: ✔true
@@ -66,6 +70,21 @@ export async function createMenuItem(
           error: `La section « ${parsed.data.Section} » n'existe pas pour ce restaurant`,
         };
       }
+    }
+
+    // Dédoublonnage : refuse un plat du même nom dans le même restaurant.
+    const existing = await prisma.menuItem.findFirst({
+      where: {
+        teamId: parsed.data.teamId,
+        name: parsed.data.name,
+      },
+      select: { id: true },
+    });
+    if (existing) {
+      return {
+        ok: false,
+        error: `Un plat nommé « ${parsed.data.name} » existe déjà dans ce restaurant`,
+      };
     }
 
     const created = await prisma.menuItem.create({

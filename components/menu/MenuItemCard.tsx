@@ -10,18 +10,18 @@ role:            Carte d'affichage d'un MenuItem (plat). Palette colorée
                  placeholder, badges végé/vegan/épicé/sans gluten,
                  disponibilité (toggle client), actions complètes :
                  Voir / Éditer / Marquer en rupture / Remettre à la carte /
-                 Supprimer (soft delete). Image et nom sont cliquables
+                 Supprimer (hard delete). Image et nom sont cliquables
                  vers la page détail.
 flow:            MenuItemCard(props) → div colorée → image cliquable,
                  nom cliquable, description, badges, boutons.
 ecosystem:       Menu = [ ...voir lib/validations/menu.ts... ]
 relatedFiles:    ["@/components/ui/button", "@/components/ui/badge",
                   "@/app/actions/menu/toggleMenuItemAvailability",
-                  "@/app/actions/menu/softDeleteMenuItem"]
+                  "@/app/actions/menu/hardDeleteMenuItem"]
 imports:         ["react", "next/link", "@/components/ui/button",
                   "@/components/ui/badge",
                   "@/app/actions/menu/toggleMenuItemAvailability",
-                  "@/app/actions/menu/softDeleteMenuItem", "sonner"]
+                  "@/app/actions/menu/hardDeleteMenuItem", "sonner"]
 exports:         ["MenuItemCard", "MenuItemCardProps"]
 useBy:           ["@/app/(app)/business/workspace/[wslug]/teams/[tslug]/menu/page.tsx"]
 
@@ -40,7 +40,7 @@ import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { toggleMenuItemAvailability } from "@/app/actions/menu/toggleMenuItemAvailability";
-import { softDeleteMenuItem } from "@/app/actions/menu/softDeleteMenuItem";
+import { hardDeleteMenuItem } from "@/app/actions/menu/hardDeleteMenuItem";
 import { toast } from "sonner";
 
 export type MenuItemCardProps = {
@@ -57,7 +57,6 @@ export type MenuItemCardProps = {
   isAvailable: boolean;
 };
 
-// Palette déterministe — même couleur pour un même plat (name + id).
 const CARD_STYLES = [
   {
     card: "from-sky-50 to-sky-100/40 border-sky-200 dark:from-sky-950/40 dark:to-sky-900/20 dark:border-sky-800/60",
@@ -159,12 +158,12 @@ export function MenuItemCard({
   };
 
   const handleDelete = () => {
-    if (!window.confirm(`Supprimer « ${name} » de la carte ?`)) return;
+    if (!window.confirm(`Supprimer définitivement « ${name} » ?`)) return;
     startDelete(async () => {
-      const result = await softDeleteMenuItem({ id });
+      const result = await hardDeleteMenuItem({ id });
       if (result.ok) {
         setDeleted(true);
-        toast.success("Plat retiré de la carte");
+        toast.success("Plat supprimé");
       } else {
         toast.error(result.error);
       }
@@ -174,7 +173,7 @@ export function MenuItemCard({
   if (deleted) {
     return (
       <div className="rounded-lg border border-dashed bg-muted/30 p-3 text-xs text-muted-foreground">
-        « {name} » a été retiré de la carte.
+        « {name} » a été supprimé.
       </div>
     );
   }
@@ -183,13 +182,11 @@ export function MenuItemCard({
     <div
       className={`group relative flex items-start gap-3 overflow-hidden rounded-xl border bg-gradient-to-br p-3 transition-all hover:-translate-y-0.5 hover:shadow-md ${style.card}`}
     >
-      {/* Barre d'accent gauche */}
       <span
         aria-hidden
         className={`absolute inset-y-0 left-0 w-1 ${style.accent}`}
       />
 
-      {/* Image ou placeholder coloré — cliquable vers le détail */}
       <Link href={detailHref} className="shrink-0" aria-label={`Voir ${name}`}>
         {imageUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
@@ -209,7 +206,6 @@ export function MenuItemCard({
       </Link>
 
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-        {/* Nom cliquable + badge dispo */}
         <div className="flex items-start justify-between gap-2">
           <h4 className="truncate text-sm font-semibold">
             <Link href={detailHref} className="hover:underline">
@@ -224,14 +220,12 @@ export function MenuItemCard({
           </Badge>
         </div>
 
-        {/* Description */}
         {description ? (
           <p className="line-clamp-2 text-xs text-muted-foreground">
             {description}
           </p>
         ) : null}
 
-        {/* Badges caractéristiques */}
         <div className="flex flex-wrap gap-1">
           {isVegetarian ? (
             <Badge className="bg-green-500/15 text-green-700 hover:bg-green-500/20 dark:text-green-300 text-[10px]">
@@ -255,7 +249,6 @@ export function MenuItemCard({
           ) : null}
         </div>
 
-        {/* Actions */}
         <div className="mt-1 flex flex-wrap gap-1.5">
           <Link
             href={detailHref}

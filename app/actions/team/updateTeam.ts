@@ -1,13 +1,17 @@
 /*
 path :           app/actions/team/updateTeam.ts
-tag :            ["team", "action", "update", "crud", "workspace"]
+tag :            ["team", "action", "update", "crud", "workspace", "image"]
 projectId:       <UltimateBaseApp>
 type:            action
 generic:         false
 
 role:            Server Action de mise à jour d'une Team.
+                 `imageUrl` est optionnel et transmis tel quel à Prisma
+                 (via `...data`) : URL http(s) ou data URL base64.
+                 `workspaceId` est retiré du payload d'update : une team
+                 ne change pas de workspace via ce formulaire.
 flow:            "use server" → updateTeamSchema → prisma.team.update →
-                 prisma.workspace.findUnique(slug) → revalidatePath.
+                 revalidatePath (liste + détail par slug) .
 ecosystem:       Workspace = [ ...voir lib/validations/workspace.ts... ]
 relatedFiles:    ["@/lib/validations/workspace", "@/lib/db"]
 imports:         ["server-only", "@/lib/validations/workspace", "@/lib/db",
@@ -15,7 +19,8 @@ imports:         ["server-only", "@/lib/validations/workspace", "@/lib/db",
 exports:         ["updateTeam"]
 useBy:           ["@/components/workspace/TeamForm.tsx"]
 
-userStories:     ["*en tant que je veux modifier une équipe"]
+userStories:     ["*en tant que je veux modifier une équipe",
+                  "*en tant que je veux changer l'image d'une équipe"]
 status:          wip
 pathChecked:     ✔true
 metaDataChecked: ✔true
@@ -39,22 +44,24 @@ export async function updateTeam(raw: unknown): Promise<UpdateTeamResult> {
     };
   }
 
-  const { id, ...data } = parsed.data;
+  // On retire `id` (utilisé pour le where) et `workspaceId` (une team ne
+  // change pas de workspace via ce formulaire).
+  const { id, workspaceId: _workspaceId, ...data } = parsed.data;
 
   try {
     const updated = await prisma.team.update({
       where: { id },
       data,
       select: {
-        workspaceId: true,
+        slug: true,
         workspace: { select: { slug: true } },
       },
     });
 
-    const slug = updated.workspace.slug;
-    revalidatePath(`/business/workspace/${slug}/teams`);
-    revalidatePath(`/business/workspace/${slug}/teams/${id}`);
-    revalidatePath(`/business/workspace/${slug}/teams/${id}/edit`);
+    const wslug = updated.workspace.slug;
+    revalidatePath(`/business/workspace/${wslug}/teams`);
+    revalidatePath(`/business/workspace/${wslug}/teams/${updated.slug}`);
+    revalidatePath(`/business/workspace/${wslug}/teams/${updated.slug}/edit`);
     return { ok: true };
   } catch (error) {
     return {

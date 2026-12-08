@@ -1,16 +1,17 @@
 /*
 path :           app/(app)/business/workspace/[wslug]/teams/page.tsx
-tag :            ["team", "page", "list", "crud", "workspace", "slug"]
+tag :            ["team", "page", "list", "crud", "workspace", "slug", "image"]
 projectId:       <UltimateBaseApp>
 type:            page
 generic:         false
 
 role:            Liste des teams d'un workspace (status != ARCHIVED).
                  Bouton Nouveau + lien vers le workspace + corbeille.
-                 Passe membersCount à TeamCard pour l'affichage du compteur.
+                 Passe imageUrl et membersCount à TeamCard.
 flow:            TeamsPage → <Suspense> → TeamsList
                  (await params { wslug } → connection() → workspace.findUnique
-                 by slug → team.findMany with _count.members → TeamCard).
+                 by slug → team.findMany with imageUrl + _count.members →
+                 TeamCard).
 ecosystem:       Workspace = [ ...voir lib/validations/workspace.ts... ]
 relatedFiles:    ["@/lib/db", "@/components/workspace/TeamCard.tsx",
                   "@/components/ui/button"]
@@ -55,6 +56,7 @@ async function TeamsList({ params }: PageProps) {
       name: true,
       slug: true,
       description: true,
+      imageUrl: true,
       status: true,
       displayOrder: true,
       _count: { select: { members: true } },
@@ -119,6 +121,7 @@ async function TeamsList({ params }: PageProps) {
               name={team.name}
               slug={team.slug}
               description={team.description}
+              imageUrl={team.imageUrl}
               status={team.status}
               membersCount={team._count.members}
               displayOrder={team.displayOrder}

@@ -1,6 +1,6 @@
 /*
 path :           app/actions/team/createTeam.ts
-tag :            ["team", "action", "create", "crud", "workspace", "slug"]
+tag :            ["team", "action", "create", "crud", "workspace", "slug", "image"]
 projectId:       <UltimateBaseApp>
 type:            action
 generic:         false
@@ -9,9 +9,10 @@ role:            Server Action de création d'une Team rattachée à un Workspac
                  Le slug n'est PAS fourni par le client : il est généré à
                  partir du name via slugify + ensureUniqueSlug dans le
                  périmètre (workspaceId, slug).
+                 `imageUrl` est optionnel (URL http(s) ou data URL base64).
 flow:            "use server" → createTeamSchema (sans slug) →
                  ensureUniqueSlug(slugify(name), exists(workspaceId, slug)) →
-                 prisma.team.create → revalidatePath (slug workspace).
+                 prisma.team.create (avec imageUrl) → revalidatePath.
 ecosystem:       Workspace = [ ...voir lib/validations/workspace.ts... ]
 relatedFiles:    ["@/lib/validations/workspace", "@/lib/db", "@/lib/utils/slug"]
 imports:         ["server-only", "@/lib/validations/workspace", "@/lib/db",
@@ -20,7 +21,8 @@ exports:         ["createTeam"]
 useBy:           ["@/components/workspace/TeamForm.tsx"]
 
 userStories:     ["*en tant que je veux créer une équipe",
-                  "*en tant que je veux que le slug soit généré automatiquement"]
+                  "*en tant que je veux que le slug soit généré automatiquement",
+                  "*en tant que je veux ajouter une image à une équipe"]
 status:          wip
 pathChecked:     ✔true
 metaDataChecked: ✔true
@@ -47,7 +49,7 @@ export async function createTeam(raw: unknown): Promise<CreateTeamResult> {
     };
   }
 
-  const { workspaceId, name, description, displayOrder, status } =
+  const { workspaceId, name, description, imageUrl, displayOrder, status } =
     parsed.data;
 
   try {
@@ -66,6 +68,7 @@ export async function createTeam(raw: unknown): Promise<CreateTeamResult> {
         name,
         slug,
         description: description ?? null,
+        imageUrl: imageUrl ?? null,
         displayOrder: displayOrder ?? 0,
         status: status ?? "ACTIVE",
       },

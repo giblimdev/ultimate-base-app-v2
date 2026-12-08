@@ -1,29 +1,35 @@
 /*
 path :           app/(app)/business/workspace/[wslug]/teams/[tslug]/page.tsx
-tag :            ["team", "page", "detail", "crud", "workspace", "menu"]
+tag :            ["team", "page", "detail", "crud", "workspace", "menu", "category"]
 projectId:       <UltimateBaseApp>
-type:            page
+type :           page
 generic:         false
 
 role:            Page détail d'une Team (restaurant). Affiche les infos +
-                 compteurs « X menus · Y sections · Z plats » + lien
-                 « Gérer la carte → ».
+                 compteurs « X menus · Y sections · Z plats », puis un
+                 browser à deux colonnes : catégories à gauche (triées par
+                 displayOrder), grille de plats à droite (triés par
+                 displayOrder). MenuCategoryBrowser client, useState.
 flow:            TeamDetailPage → <Suspense> → TeamDetailContent
                  (await params { wslug, tslug } → connection() →
                  workspace.findUnique by slug → team.findFirst by
-                 { workspaceId, slug } → menu.findMany (count) +
-                 menuItem.count + menuSection.count → notFound()).
+                 { workspaceId, slug } → menu.findMany with sections +
+                 menuItem.findMany → notFound() → tri sections + items par
+                 displayOrder → MenuCategoryBrowser).
 ecosystem:       Menu = [ ...voir lib/validations/menu.ts... ]
 relatedFiles:    ["@/lib/db", "@/components/ui/card", "@/components/ui/badge",
-                  "@/components/ui/button"]
+                  "@/components/ui/button",
+                  "@/components/menu/MenuCategoryBrowser"]
 imports:         ["react", "next/server", "next/link", "next/navigation",
                   "@/lib/db", "@/components/ui/card", "@/components/ui/badge",
-                  "@/components/ui/button"]
+                  "@/components/ui/button",
+                  "@/components/menu/MenuCategoryBrowser"]
 exports:         ["default TeamDetailPage"]
 useBy:           []
 
 userStories:     ["*en tant que je veux consulter une équipe",
-                  "*en tant que je veux accéder à la carte du restaurant"]
+                  "*en tant que je veux parcourir la carte par catégorie",
+                  "*en tant que je veux que les catégories et les plats soient triés par ordre d'affichage"]
 status:          wip
 pathChecked:     ✔true
 metaDataChecked: ✔true
@@ -37,10 +43,25 @@ import { prisma } from "@/lib/db";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
+import {
+  MenuCategoryBrowser,
+  type BrowserSection,
+  type BrowserItem,
+} from "@/components/menu/MenuCategoryBrowser";
 
 type PageProps = {
   params: Promise<{ wslug: string; tslug: string }>;
 };
+
+const UNCATEGORIZED_KEY = "__uncategorized__";
+
+function normalize(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toLowerCase();
+}
 
 async function TeamDetailContent({ params }: PageProps) {
   const { wslug, tslug } = await params;
@@ -66,15 +87,105 @@ async function TeamDetailContent({ params }: PageProps) {
   });
   if (!team) notFound();
 
-  const [menuCount, sectionCount, itemCount] = await Promise.all([
-    prisma.menu.count({
-      where: { teamId: team.id, status: { not: "ARCHIVED" } },
-    }),
-    prisma.menuSection.count({
-      where: { teamId: team.id, status: { not: "ARCHIVED" } },
-    }),
-    prisma.menuItem.count({ where: { teamId: team.id } }),
-  ]);
+  // Menus + sections (sections déjà triées par displayOrder côté requête)
+  const menus = await prisma.menu.findMany({
+    where: { teamId: team.id, status: { not: "ARCHIVED" } },
+    orderBy: [{ displayOrder: "asc" }, { name: "asc" }],
+    include: {
+      sections: {
+        where: { status: { not: "ARCHIVED" } },
+        orderBy: [{ displayOrder: "asc" }, { name: "asc" }],
+        select: {
+          id: true,
+          name: true,
+          description: true,
+          displayOrder: true,
+        },
+      },
+    },
+  });
+
+  // Items (tous, y compris ruptures) — triés par displayOrder
+  const items = await prisma.menuItem.findMany({
+    where: { teamId: team.id },
+    orderBy: [{ displayOrder: "asc" }, { name: "asc" }],
+    select: {
+      id: true,
+      Section: true,
+      name: true,
+      description: true,
+      imageUrl: true,
+      isVegetarian: true,
+      isVegan: true,
+      isSpicy: true,
+      isGlutenFree: true,
+      isAvailable: true,
+      displayOrder: true,
+    },
+  });
+
+  // Sections aplaties (tous menus confondus), dédupliquées par nom, puis
+  // TRIÉES par displayOrder (la Map ne préserve pas l'ordre global).
+  const sectionsByName = new Map<string, BrowserSection>();
+  for (const menu of menus) {
+    for (const s of menu.sections) {
+      if (!sectionsByName.has(s.name)) {
+        sectionsByName.set(s.name, {
+          id: s.id,
+          name: s.name,
+          description: s.description,
+          displayOrder: s.displayOrder,
+        });
+      }
+    }
+  }
+  const browserSections = Array.from(sectionsByName.values()).sort(
+    (a, b) => a.displayOrder - b.displayOrder || a.name.localeCompare(b.name),
+  );
+
+  // Distribution des items par section (normalisée), en préservant l'ordre
+  // displayOrder de la requête.
+  const sectionByNormalized = new Map<string, string>();
+  for (const s of browserSections) {
+    sectionByNormalized.set(normalize(s.name), s.name);
+  }
+
+  const itemsBySection: Record<string, BrowserItem[]> = {};
+  for (const s of browserSections) itemsBySection[s.name] = [];
+  itemsBySection[UNCATEGORIZED_KEY] = [];
+
+  for (const item of items) {
+    const norm = normalize(item.Section ?? "");
+    const target =
+      norm === ""
+        ? UNCATEGORIZED_KEY
+        : sectionByNormalized.get(norm) ?? UNCATEGORIZED_KEY;
+    itemsBySection[target].push({
+      id: item.id,
+      name: item.name,
+      description: item.description,
+      imageUrl: item.imageUrl,
+      isVegetarian: item.isVegetarian,
+      isVegan: item.isVegan,
+      isSpicy: item.isSpicy,
+      isGlutenFree: item.isGlutenFree,
+      isAvailable: item.isAvailable,
+      displayOrder: item.displayOrder,
+    });
+  }
+
+  // Tri explicite des items dans chaque catégorie (ceinture + bretelles).
+  for (const key of Object.keys(itemsBySection)) {
+    itemsBySection[key].sort(
+      (a, b) => a.displayOrder - b.displayOrder || a.name.localeCompare(b.name),
+    );
+  }
+
+  const menuCount = menus.length;
+  const sectionCount = browserSections.length;
+  const itemCount = items.length;
+
+  const base = `/business/workspace/${workspace.slug}/teams/${team.slug}`;
 
   return (
     <>
@@ -89,13 +200,13 @@ async function TeamDetailContent({ params }: PageProps) {
         </div>
         <div className="flex flex-wrap gap-2">
           <Link
-            href={`/business/workspace/${workspace.slug}/teams/${team.slug}/menu`}
+            href={`${base}/menu`}
             className={buttonVariants({ size: "sm" })}
           >
             Gérer la carte →
           </Link>
           <Link
-            href={`/business/workspace/${workspace.slug}/teams/${team.slug}/edit`}
+            href={`${base}/edit`}
             className={buttonVariants({ variant: "outline", size: "sm" })}
           >
             Éditer
@@ -129,31 +240,40 @@ async function TeamDetailContent({ params }: PageProps) {
         </Card>
       ) : null}
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Carte</CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-col items-start gap-3 text-sm text-muted-foreground">
-          <p>
-            {menuCount === 0
-              ? "Aucune carte pour ce restaurant."
-              : `${menuCount} menu${menuCount > 1 ? "s" : ""} · ${sectionCount} section${sectionCount > 1 ? "s" : ""} · ${itemCount} plat${itemCount > 1 ? "s" : ""}`}
-          </p>
-          <Link
-            href={`/business/workspace/${workspace.slug}/teams/${team.slug}/menu`}
-            className={buttonVariants({ variant: "outline", size: "sm" })}
-          >
-            {menuCount === 0 ? "+ Créer une carte" : "Gérer la carte →"}
-          </Link>
-        </CardContent>
-      </Card>
+      {itemCount === 0 ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Aucun plat</CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col items-start gap-3 text-sm text-muted-foreground">
+            <p>
+              {menuCount === 0
+                ? "Aucune carte pour ce restaurant. Créez une carte pour commencer."
+                : "Cette carte ne contient encore aucun plat."}
+            </p>
+            <Link
+              href={`${base}/menu`}
+              className={buttonVariants({ variant: "outline", size: "sm" })}
+            >
+              {menuCount === 0 ? "+ Créer une carte" : "Gérer la carte →"}
+            </Link>
+          </CardContent>
+        </Card>
+      ) : (
+        <MenuCategoryBrowser
+          sections={browserSections}
+          itemsBySection={itemsBySection}
+          uncategorizedKey={UNCATEGORIZED_KEY}
+          uncategorizedLabel="Sans catégorie"
+        />
+      )}
     </>
   );
 }
 
 export default function TeamDetailPage({ params }: PageProps) {
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-8">
+    <main className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-8">
       <Suspense
         fallback={
           <div className="text-sm text-muted-foreground">

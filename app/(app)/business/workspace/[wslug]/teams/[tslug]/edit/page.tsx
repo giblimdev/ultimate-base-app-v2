@@ -1,15 +1,16 @@
 /*
-path :           app/(app)/business/workspace/[wslug]/teams/[teamId]/edit/page.tsx
-tag :            ["team", "page", "edit", "crud", "workspace"]
+path :           app/(app)/business/workspace/[wslug]/teams/[tslug]/edit/page.tsx
+tag :            ["team", "page", "edit", "crud", "workspace", "slug", "image"]
 projectId:       <UltimateBaseApp>
 type:            page
 generic:         false
 
-role:            Page d'édition d'une Team.
+role:            Page d'édition d'une Team (par slug dans le workspace).
 flow:            EditTeamPage → <Suspense> → EditTeamContent
-                 (await params { wslug, teamId } → connection() →
-                 workspace.findUnique by slug → team.findUnique →
-                 notFound() → TeamForm mode edit).
+                 (await params { wslug, tslug } → connection() →
+                 workspace.findUnique by slug → team.findFirst by
+                 { workspaceId, slug } (avec imageUrl) → notFound() →
+                 TeamForm mode edit).
 ecosystem:       Workspace = [ ...voir lib/validations/workspace.ts... ]
 relatedFiles:    ["@/lib/db", "@/components/workspace/TeamForm.tsx",
                   "@/lib/validations/workspace"]
@@ -33,11 +34,11 @@ import { TeamForm } from "@/components/workspace/TeamForm";
 import type { CreateTeamInput } from "@/lib/validations/workspace";
 
 type PageProps = {
-  params: Promise<{ wslug: string; teamId: string }>;
+  params: Promise<{ wslug: string; tslug: string }>;
 };
 
 async function EditTeamContent({ params }: PageProps) {
-  const { wslug, teamId } = await params;
+  const { wslug, tslug } = await params;
   await connection();
 
   const workspace = await prisma.workspace.findUnique({
@@ -46,25 +47,26 @@ async function EditTeamContent({ params }: PageProps) {
   });
   if (!workspace) notFound();
 
-  const team = await prisma.team.findUnique({
-    where: { id: teamId },
+  const team = await prisma.team.findFirst({
+    where: { workspaceId: workspace.id, slug: tslug },
     select: {
       id: true,
-      workspaceId: true,
       name: true,
       slug: true,
       description: true,
+      imageUrl: true,
       status: true,
       displayOrder: true,
     },
   });
-  if (!team || team.workspaceId !== workspace.id) notFound();
+  if (!team) notFound();
 
   const initial = {
     id: team.id,
-    name: team.name,
     slug: team.slug,
+    name: team.name,
     description: team.description,
+    imageUrl: team.imageUrl,
     displayOrder: team.displayOrder,
     status: (team.status as CreateTeamInput["status"]) ?? "ACTIVE",
   };
