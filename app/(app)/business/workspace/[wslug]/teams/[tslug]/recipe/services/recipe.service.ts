@@ -5,23 +5,19 @@ projectId:       <UltimateBaseApp>
 type:            helper
 generic:         false
 
-role:            Orchestration métier du domaine Recipe. Implémente les
-                 opérations complexes en transaction Prisma : création avec
-                 ingrédients + étapes, mise à jour avec remplacement atomique,
-                 duplication, publication, archivage, soft-delete/restore,
-                 lecture enrichie (findWithRelations) et liste paginée avec
-                 projection RecipeCardData. Expose RecipeFull (type Prisma
-                 dérivé) pour que les services purs consomment une forme
-                 cohérente et que les actions n'inventent pas de types.
+role:            Orchestration métier du domaine Recipe. Transactions Prisma
+                 pour : création avec ingrédients + étapes, mise à jour avec
+                 préservation des ids d'ingrédients (update par id, create
+                 pour ceux sans id, delete ciblé pour les retirés), duplication,
+                 publication, archivage, soft-delete/restore, lecture enrichie
+                 (findWithRelations) et liste paginée.
                  Reçoit en entrée les payloads VALIDÉS (CreateRecipeInput /
-                 UpdateRecipeInput = z.output), les `.default([])` du schéma
-                 garantissant que ingredients/steps sont toujours des
-                 tableaux côté service.
+                 UpdateRecipeInput = z.output).
 
-flow:            createRecipe → slug unique → $transaction → nested create →
-                 revalidate implicite (les actions gèrent revalidatePath).
-                 listRecipes → findMany + count → computeCost + aggregateAllergens
-                 → projectToCard → RecipeListResult.
+flow:            createRecipe → slug unique → $transaction → nested create.
+                 updateRecipe → slug unique → delete ciblé ingrédients retirés
+                 → create (sans id) + update (avec id) → update Recipe.
+                 listRecipes → findMany + count → projectToCard.
 
 ecosystem:       Recipe = [
                    "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/action/recipe.ts",
@@ -60,7 +56,8 @@ exports:         ["RecipeContext",
                   "listRecipes"]
 useBy:           ["@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/action/recipe.ts"]
 
-userStories:     ["*en tant qu'utilisateur je veux créer une recette avec ingrédients et étapes de façon atomique (aucune recette à moitié créée en cas d'erreur)"]
+userStories:     ["*en tant qu'utilisateur je veux créer une recette avec ingrédients et étapes de façon atomique",
+                  "*en tant qu'utilisateur je veux modifier une recette sans perdre les ids de mes ingrédients"]
 status:          planned
 pathChecked:     ✘false
 metaDataChecked: ✘false
@@ -196,7 +193,7 @@ export async function createRecipe(input: {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Mise à jour
+// Mise à jour — préserve les ids d'ingrédients existants
 // ─────────────────────────────────────────────────────────────────────────────
 
 export async function updateRecipe(input: {
@@ -233,9 +230,25 @@ export async function updateRecipe(input: {
       slug = await generateUniqueSlug(tx, context.workspaceId, data.title, id);
     }
 
+    // ── Ingrédients : update par id, create sans id, delete pour ceux
+    // absents du payload. Préserve les ids entre deux saves.
     if (data.ingredients !== undefined) {
-      await tx.recipeIngredient.deleteMany({ where: { recipeId: id } });
+      const incomingIds = data.ingredients
+        .map((ing) => ing.id)
+        .filter(
+          (ingId): ingId is string =>
+            typeof ingId === "string" && ingId.length > 0,
+        );
+
+      await tx.recipeIngredient.deleteMany({
+        where: {
+          recipeId: id,
+          ...(incomingIds.length > 0 ? { id: { notIn: incomingIds } } : {}),
+        },
+      });
     }
+
+    // ── Étapes : pas d'id dans le schéma → delete + recreate
     if (data.steps !== undefined) {
       await tx.recipeStep.deleteMany({ where: { recipeId: id } });
     }
@@ -260,14 +273,31 @@ export async function updateRecipe(input: {
         cookMinutes: data.cookMinutes,
         ingredients: data.ingredients
           ? {
-              create: data.ingredients.map((ing, index) => ({
-                name: ing.name,
-                description: ing.description ?? null,
-                quantity: ing.quantity ?? null,
-                unit: ing.unit ?? null,
-                displayOrder: ing.displayOrder || index,
-                ingredientId: ing.ingredientId ?? null,
-              })),
+              create: data.ingredients
+                .filter((ing) => !ing.id)
+                .map((ing, index) => ({
+                  name: ing.name,
+                  description: ing.description ?? null,
+                  quantity: ing.quantity ?? null,
+                  unit: ing.unit ?? null,
+                  displayOrder: ing.displayOrder || index,
+                  ingredientId: ing.ingredientId ?? null,
+                })),
+              update: data.ingredients
+                .filter(
+                  (ing): ing is typeof ing & { id: string } => !!ing.id,
+                )
+                .map((ing) => ({
+                  where: { id: ing.id },
+                  data: {
+                    name: ing.name,
+                    description: ing.description ?? null,
+                    quantity: ing.quantity ?? null,
+                    unit: ing.unit ?? null,
+                    displayOrder: ing.displayOrder ?? 0,
+                    ingredientId: ing.ingredientId ?? null,
+                  },
+                })),
             }
           : undefined,
         steps: data.steps

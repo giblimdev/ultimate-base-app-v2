@@ -250,3 +250,35 @@ export const bulkAllergensSchema = z
   .min(1, "Au moins un allergène requis");
 
 export type BulkAllergensInput = z.infer<typeof bulkAllergensSchema>;
+export const ingredientUpsertSchema = z.object({
+  id: z.cuid("Identifiant d'ingrédient invalide").optional(),
+  name: requiredString(1, 120, "Le nom"),
+  description: optionalString(1000, "La description"),
+  imageUrl: z.url("L'URL de l'image est invalide").nullish(),
+  defaultUnit: z.enum(UNITS, { error: "Unité par défaut invalide" }).nullish(),
+  unitPrice: z
+    .number({ error: "Le prix unitaire doit être un nombre" })
+    .min(0, "Le prix unitaire ne peut pas être négatif")
+    .max(1_000_000, "Le prix unitaire est trop élevé"),
+  displayOrder: z
+    .number({ error: "L'ordre doit être un nombre" })
+    .int("L'ordre doit être un entier")
+    .min(0, "L'ordre ne peut pas être négatif")
+    .optional(),
+  allergenIds: z
+    .array(z.cuid("Identifiant d'allergène invalide"))
+    .max(14, "Un ingrédient ne peut pas avoir plus de 14 allergènes")
+    .default([]),
+  categoryIds: z
+    .array(z.cuid("Identifiant de catégorie invalide"))
+    .max(15, "Un ingrédient ne peut pas avoir plus de 15 catégories")
+    .default([]),
+});
+
+export type IngredientUpsertInput = z.infer<typeof ingredientUpsertSchema>;
+
+export const bulkIngredientsSchema = z
+  .array(ingredientUpsertSchema)
+  .min(1, "Au moins un ingrédient requis");
+
+export type BulkIngredientsInput = z.infer<typeof bulkIngredientsSchema>;

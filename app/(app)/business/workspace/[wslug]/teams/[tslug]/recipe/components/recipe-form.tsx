@@ -7,10 +7,9 @@ generic:         false
 
 role:            Formulaire complet recette. RHF + zodResolver(recipeCreateSchema)
                  avec les 3 génériques (Input, Context, Output). CLIENT-SAFE :
-                 aucun import Prisma runtime — utilise DIFFICULTIES,
-                 RECIPE_STATUSES de lib/constants et les string literals
-                 "MEDIUM" / "DRAFT" pour les defaults. Assemble IngredientList,
-                 StepList et ImageUpload.
+                 aucun import Prisma runtime. Assemble IngredientList,
+                 IngredientsJsonEditor (éditeur JSON copiable qui préserve
+                 les ids d'ingrédients), StepList et ImageUpload.
 
 flow:            useForm<z.input, unknown, z.output> → submit → payload
                  normalisé (displayOrder = index) → Server Action → succès :
@@ -20,6 +19,7 @@ ecosystem:       Recipe = [
                    "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/components/recipe-form.tsx",
                    "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/action/recipe.ts",
                    "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/components/ingredient-list.tsx",
+                   "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/components/ingredients-json-editor.tsx",
                    "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/components/step-list.tsx",
                    "@/lib/constants.ts",
                    "@/lib/validations/recipe.ts",
@@ -44,13 +44,15 @@ imports:         ["react",
                   "@/lib/generated/prisma/client",
                   "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/action/recipe",
                   "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/components/ingredient-list",
+                  "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/components/ingredients-json-editor",
                   "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/components/step-list",
                   "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/components/ui/image-upload"]
 exports:         ["RecipeForm", "RecipeFormProps"]
 useBy:           ["@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/new/page.tsx",
                   "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/[rslug]/edit/page.tsx"]
 
-userStories:     ["*en tant qu'utilisateur je veux créer une recette complète (ingrédients + étapes) dans un seul formulaire"]
+userStories:     ["*en tant qu'utilisateur je veux créer une recette complète (ingrédients + étapes) dans un seul formulaire",
+                  "*en tant qu'utilisateur je veux éditer le JSON des ingrédients et préserver les ids existants"]
 status:          planned
 pathChecked:     ✘false
 metaDataChecked: ✘false
@@ -94,6 +96,7 @@ import {
   updateRecipeAction,
 } from "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/action/recipe";
 import { IngredientList } from "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/components/ingredient-list";
+import { IngredientsJsonEditor } from "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/components/ingredients-json-editor";
 import { StepList } from "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/components/step-list";
 import { ImageUpload } from "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/components/ui/image-upload";
 
@@ -183,7 +186,9 @@ export function RecipeForm({
           : await updateRecipeAction(wslug, tslug, { ...payload, id: recipeId });
 
       if (result.success) {
-        router.push(`/business/workspace/${wslug}/teams/${tslug}/recipe/${result.data.slug}`);
+        router.push(
+          `/business/workspace/${wslug}/teams/${tslug}/recipe/${result.data.slug}`,
+        );
         router.refresh();
         return;
       }
@@ -200,7 +205,10 @@ export function RecipeForm({
   return (
     <form onSubmit={onSubmit} className={cn("flex flex-col gap-6", className)} noValidate>
       {serverError && (
-        <div role="alert" className="rounded-md border border-destructive bg-destructive/10 px-3 py-2 text-sm text-destructive">
+        <div
+          role="alert"
+          className="rounded-md border border-destructive bg-destructive/10 px-3 py-2 text-sm text-destructive"
+        >
           {serverError}
         </div>
       )}
@@ -217,7 +225,9 @@ export function RecipeForm({
             className={cn(errors.title && "border-destructive")}
           />
           {errors.title?.message && (
-            <p role="alert" className="text-xs text-destructive">{errors.title.message}</p>
+            <p role="alert" className="text-xs text-destructive">
+              {errors.title.message}
+            </p>
           )}
         </div>
 
@@ -231,23 +241,39 @@ export function RecipeForm({
             <Label>Image de couverture</Label>
             <ImageUpload
               value={imageUrl ?? null}
-              onChange={(url) => setValue("imageUrl", url ?? undefined, { shouldDirty: true })}
+              onChange={(url) =>
+                setValue("imageUrl", url ?? undefined, { shouldDirty: true })
+              }
             />
           </div>
 
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="category">Catégorie</Label>
-            <Input id="category" list="recipe-categories" {...register("category")} placeholder="Plat principal…" />
+            <Input
+              id="category"
+              list="recipe-categories"
+              {...register("category")}
+              placeholder="Plat principal…"
+            />
             <datalist id="recipe-categories">
-              {RECIPE_CATEGORY_SUGGESTIONS.map((v) => (<option key={v} value={v} />))}
+              {RECIPE_CATEGORY_SUGGESTIONS.map((v) => (
+                <option key={v} value={v} />
+              ))}
             </datalist>
           </div>
 
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="cuisine">Cuisine</Label>
-            <Input id="cuisine" list="recipe-cuisines" {...register("cuisine")} placeholder="Française…" />
+            <Input
+              id="cuisine"
+              list="recipe-cuisines"
+              {...register("cuisine")}
+              placeholder="Française…"
+            />
             <datalist id="recipe-cuisines">
-              {RECIPE_CUISINE_SUGGESTIONS.map((v) => (<option key={v} value={v} />))}
+              {RECIPE_CUISINE_SUGGESTIONS.map((v) => (
+                <option key={v} value={v} />
+              ))}
             </datalist>
           </div>
 
@@ -255,12 +281,18 @@ export function RecipeForm({
             <Label>Difficulté</Label>
             <Select
               value={watch("difficulty") ?? DEFAULT_DIFFICULTY}
-              onValueChange={(v) => setValue("difficulty", v as Difficulty, { shouldDirty: true })}
+              onValueChange={(v) =>
+                setValue("difficulty", v as Difficulty, { shouldDirty: true })
+              }
             >
-              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
               <SelectContent>
                 {DIFFICULTIES.map((d) => (
-                  <SelectItem key={d} value={d}>{DIFFICULTY_META[d].label}</SelectItem>
+                  <SelectItem key={d} value={d}>
+                    {DIFFICULTY_META[d].label}
+                  </SelectItem>
                 ))}
               </SelectContent>
             </Select>
@@ -270,12 +302,18 @@ export function RecipeForm({
             <Label>Statut</Label>
             <Select
               value={watch("status") ?? DEFAULT_STATUS}
-              onValueChange={(v) => setValue("status", v as RecipeStatus, { shouldDirty: true })}
+              onValueChange={(v) =>
+                setValue("status", v as RecipeStatus, { shouldDirty: true })
+              }
             >
-              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
               <SelectContent>
                 {RECIPE_STATUSES.map((s) => (
-                  <SelectItem key={s} value={s}>{RECIPE_STATUS_META[s].label}</SelectItem>
+                  <SelectItem key={s} value={s}>
+                    {RECIPE_STATUS_META[s].label}
+                  </SelectItem>
                 ))}
               </SelectContent>
             </Select>
@@ -288,27 +326,52 @@ export function RecipeForm({
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="servings">Portions</Label>
-            <Input id="servings" type="number" inputMode="numeric" min={1} {...register("servings", {
-              setValueAs: (v) => (v === "" || v == null ? null : Number(v)),
-            })} />
+            <Input
+              id="servings"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              {...register("servings", {
+                setValueAs: (v) => (v === "" || v == null ? null : Number(v)),
+              })}
+            />
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="prepMinutes">Préparation (min)</Label>
-            <Input id="prepMinutes" type="number" inputMode="numeric" min={0} {...register("prepMinutes", {
-              setValueAs: (v) => (v === "" || v == null ? null : Number(v)),
-            })} />
+            <Input
+              id="prepMinutes"
+              type="number"
+              inputMode="numeric"
+              min={0}
+              {...register("prepMinutes", {
+                setValueAs: (v) => (v === "" || v == null ? null : Number(v)),
+              })}
+            />
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="cookMinutes">Cuisson (min)</Label>
-            <Input id="cookMinutes" type="number" inputMode="numeric" min={0} {...register("cookMinutes", {
-              setValueAs: (v) => (v === "" || v == null ? null : Number(v)),
-            })} />
+            <Input
+              id="cookMinutes"
+              type="number"
+              inputMode="numeric"
+              min={0}
+              {...register("cookMinutes", {
+                setValueAs: (v) => (v === "" || v == null ? null : Number(v)),
+              })}
+            />
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="unitEstimatedCost">Coût estimé (€/pers.)</Label>
-            <Input id="unitEstimatedCost" type="number" inputMode="decimal" min={0} step="0.01" {...register("unitEstimatedCost", {
-              setValueAs: (v) => (v === "" || v == null ? null : Number(v)),
-            })} />
+            <Input
+              id="unitEstimatedCost"
+              type="number"
+              inputMode="decimal"
+              min={0}
+              step="0.01"
+              {...register("unitEstimatedCost", {
+                setValueAs: (v) => (v === "" || v == null ? null : Number(v)),
+              })}
+            />
           </div>
         </div>
       </section>
@@ -316,6 +379,17 @@ export function RecipeForm({
       <IngredientList
         control={control}
         errors={errors.ingredients as never}
+        disabled={isSubmitting || isPending}
+      />
+
+      <IngredientsJsonEditor
+        ingredients={watch("ingredients")}
+        onApply={(next) =>
+          setValue("ingredients", next, {
+            shouldDirty: true,
+            shouldValidate: true,
+          })
+        }
         disabled={isSubmitting || isPending}
       />
 
@@ -327,10 +401,18 @@ export function RecipeForm({
       />
 
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <Button type="button" variant="ghost" onClick={() => router.back()} disabled={isSubmitting || isPending}>
+        <Button
+          type="button"
+          variant="ghost"
+          onClick={() => router.back()}
+          disabled={isSubmitting || isPending}
+        >
           Annuler
         </Button>
-        <Button type="submit" disabled={isSubmitting || isPending || (!isDirty && mode === "edit")}>
+        <Button
+          type="submit"
+          disabled={isSubmitting || isPending || (!isDirty && mode === "edit")}
+        >
           {isSubmitting || isPending
             ? "Enregistrement…"
             : mode === "create"

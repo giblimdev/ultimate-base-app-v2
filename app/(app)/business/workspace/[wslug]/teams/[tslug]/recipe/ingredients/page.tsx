@@ -6,30 +6,39 @@ type:            page
 generic:         false
 
 role:            Page liste du référentiel d'ingrédients. Page authentifiée
-                 et team-scoped → `export const instant = false` (sinon
-                 "uncached data during prerendering" sur resolveRecipeContext).
-                 Résout le contexte, fetch tous les ingrédients via
-                 listIngredientsAction, affiche un tableau responsive
-                 (nom, catégories, unité, prix) et un CTA « Nouvel ingrédient ».
-                 Breadcrumb + hero gradient cohérents avec le reste du module.
+                 et team-scoped → `export const instant = false`. Résout le
+                 contexte, fetch tous les ingrédients via
+                 listIngredientsAction, affiche :
+                 1. Breadcrumb + hero gradient
+                 2. Éditeur JSON bulk (repliable) du référentiel
+                 3. Tableau responsive avec colonne Actions (Éditer /
+                    Supprimer par ligne)
                  Les CTA sont des <Link> stylés avec buttonVariants.
 
-flow:            params → resolveRecipeContext (auth) → listIngredientsAction →
-                 rendu tableau ou EmptyState.
+flow:            params → resolveRecipeContext (auth) → listIngredientsAction
+                 → conversion Prisma (Decimal→number, allergens/categories→ids)
+                 → <IngredientsJsonEditor initialIngredients={…} /> +
+                 tableau ou EmptyState.
 
 ecosystem:       Recipe = [voir entête partagée]
 relatedFiles:    ["@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/action/ingredient.repo.ts",
+                  "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/ingredients/components/ingredients-json-editor.tsx",
+                  "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/ingredients/components/delete-button.tsx",
                   "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/components/recipe/empty-state.tsx",
                   "@/lib/constants.ts"]
 imports:         ["next/link", "lucide-react",
                   "@/components/ui/button", "@/lib/constants", "@/lib/utils",
                   "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/action/recipe",
                   "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/action/ingredient.repo",
+                  "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/ingredients/components/ingredients-json-editor",
+                  "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/ingredients/components/delete-button",
                   "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/components/recipe/empty-state"]
 exports:         ["default", "instant"]
 useBy:           []
 
-userStories:     ["*en tant qu'utilisateur je veux consulter tous mes ingrédients de référence"]
+userStories:     ["*en tant qu'utilisateur je veux consulter tous mes ingrédients de référence",
+                  "*en tant qu'utilisateur je veux éditer en bulk le JSON du référentiel d'ingrédients",
+                  "*en tant qu'utilisateur je veux éditer ou supprimer un ingrédient depuis la liste"]
 status:          planned
 pathChecked:     ✘false
 metaDataChecked: ✘false
@@ -39,12 +48,17 @@ scriptChecked:   ✘false
 export const instant = false;
 
 import Link from "next/link";
-import { ArrowLeft, Carrot, Plus } from "lucide-react";
+import { ArrowLeft, Carrot, Pencil, Plus } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { UNIT_META } from "@/lib/constants";
 import { resolveRecipeContext } from "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/action/recipe";
 import { listIngredientsAction } from "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/action/ingredient.repo";
+import {
+  IngredientsJsonEditor,
+  type IngredientJson,
+} from "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/ingredients/components/ingredients-json-editor";
+import { DeleteButton } from "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/ingredients/components/delete-button";
 import { EmptyState } from "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/components/recipe/empty-state";
 import type { Unit } from "@/lib/generated/prisma/client";
 
@@ -65,6 +79,19 @@ export default async function IngredientsPage({ params }: PageProps) {
   const recipeBase = `/business/workspace/${wslug}/teams/${tslug}/recipe`;
   const workspaceBase = `/business/workspace/${wslug}`;
   const teamBase = `${workspaceBase}/teams/${tslug}`;
+
+  // Conversion Prisma → JSON éditable (Decimal → number, relations → ids)
+  const initialIngredients: IngredientJson[] = ingredients.map((ing) => ({
+    id: ing.id,
+    name: ing.name,
+    description: ing.description ?? undefined,
+    imageUrl: ing.imageUrl ?? undefined,
+    defaultUnit: ing.defaultUnit ?? undefined,
+    unitPrice: Number(ing.unitPrice),
+    displayOrder: ing.displayOrder,
+    allergenIds: ing.allergens.map((a) => a.id),
+    categoryIds: ing.ingredientCategories.map((c) => c.id),
+  }));
 
   return (
     <div className="m-8 flex flex-col gap-8">
@@ -151,6 +178,10 @@ export default async function IngredientsPage({ params }: PageProps) {
         </div>
       </section>
 
+      {/* ── Éditeur JSON bulk du référentiel ─────────────────────────── */}
+      <IngredientsJsonEditor initialIngredients={initialIngredients} />
+      {/* ──────────────────────────────────────────────────────────────── */}
+
       {ingredients.length === 0 ? (
         <EmptyState
           title="Aucun ingrédient de référence"
@@ -185,6 +216,12 @@ export default async function IngredientsPage({ params }: PageProps) {
                 <th scope="col" className="px-4 py-3 text-right font-medium">
                   Prix unit.
                 </th>
+                <th
+                  scope="col"
+                  className="w-24 px-4 py-3 text-right font-medium"
+                >
+                  Actions
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -215,6 +252,25 @@ export default async function IngredientsPage({ params }: PageProps) {
                   </td>
                   <td className="px-4 py-3 text-right tabular-nums">
                     {formatPrice(ingredient.unitPrice)}
+                  </td>
+                  <td className="px-4 py-3">
+                    <div className="flex items-center justify-end gap-1">
+                      <Link
+                        href={`${basePath}/${ingredient.id}/edit`}
+                        className={cn(
+                          buttonVariants({ variant: "ghost", size: "icon-sm" }),
+                        )}
+                        aria-label={`Éditer ${ingredient.name}`}
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </Link>
+                      <DeleteButton
+                        wslug={wslug}
+                        tslug={tslug}
+                        id={ingredient.id}
+                        name={ingredient.name}
+                      />
+                    </div>
                   </td>
                 </tr>
               ))}

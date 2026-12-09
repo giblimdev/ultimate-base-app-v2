@@ -8,10 +8,10 @@ generic:         false
 role:            Page d'édition d'une recette. Page authentifiée et
                  team-scoped → `export const instant = false`. Résout le
                  contexte, fetch par slug, mappe RecipeFull →
-                 Partial<RecipeCreateInput> (Decimal → number, dates
-                 retirées) et rend RecipeForm mode="edit" pré-rempli, dans
-                 un hero gradient cohérent avec les autres pages du module.
-                 Les CTA sont des <Link> stylés avec buttonVariants.
+                 Partial<RecipeCreateInput> en PRÉSERVANT les ids des
+                 RecipeIngredient (indispensable pour que le service fasse
+                 des UPDATE au lieu de delete+recreate), puis rend RecipeForm
+                 mode="edit" pré-rempli.
 
 flow:            params → resolveRecipeContext (auth) → findRecipeBySlug →
                  notFound() ou <RecipeForm mode="edit" defaultValues />.
@@ -20,11 +20,8 @@ ecosystem:       Recipe = [voir entête partagée]
 relatedFiles:    ["@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/components/recipe-form.tsx",
                   "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/services/recipe.service.ts",
                   "@/lib/validations/recipe.ts"]
-imports:         ["next/link",
-                  "next/navigation",
-                  "lucide-react",
-                  "@/components/ui/button",
-                  "@/lib/utils",
+imports:         ["next/link", "next/navigation", "lucide-react",
+                  "@/components/ui/button", "@/lib/utils",
                   "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/action/recipe",
                   "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/services/recipe.service",
                   "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/components/recipe-form",
@@ -39,7 +36,6 @@ metaDataChecked: ✘false
 scriptChecked:   ✘false
 */
 
-// Cette page dépend de la session Better Auth (non prérendable).
 export const instant = false;
 
 import Link from "next/link";
@@ -74,13 +70,12 @@ function toFormValues(recipe: RecipeFull): Partial<RecipeCreateInput> {
       recipe.yieldQuantity != null ? Number(recipe.yieldQuantity) : null,
     yieldUnit: recipe.yieldUnit,
     unitEstimatedCost:
-      recipe.unitEstimatedCost != null
-        ? Number(recipe.unitEstimatedCost)
-        : null,
+      recipe.unitEstimatedCost != null ? Number(recipe.unitEstimatedCost) : null,
     status: recipe.status,
     prepMinutes: recipe.prepMinutes,
     cookMinutes: recipe.cookMinutes,
     ingredients: recipe.ingredients.map((ri) => ({
+      id: ri.id, // ← indispensable pour que le service fasse des UPDATE
       name: ri.name,
       description: ri.description ?? undefined,
       quantity: ri.quantity != null ? Number(ri.quantity) : null,
@@ -107,37 +102,24 @@ export default async function RecipeEditPage({ params }: PageProps) {
   const teamBase = `${workspaceBase}/teams/${tslug}`;
 
   return (
-    <div className="m-58 flex flex-col gap-8">
-      {/* Breadcrumb */}
+    <div className="flex flex-col gap-8">
       <nav
         aria-label="Fil d'Ariane"
         className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"
       >
-        <Link
-          href="/business/workspace"
-          className="transition-colors hover:text-foreground"
-        >
+        <Link href="/business/workspace" className="transition-colors hover:text-foreground">
           Workspaces
         </Link>
         <span aria-hidden="true">/</span>
-        <Link
-          href={workspaceBase}
-          className="transition-colors hover:text-foreground"
-        >
+        <Link href={workspaceBase} className="transition-colors hover:text-foreground">
           {wslug}
         </Link>
         <span aria-hidden="true">/</span>
-        <Link
-          href={teamBase}
-          className="transition-colors hover:text-foreground"
-        >
+        <Link href={teamBase} className="transition-colors hover:text-foreground">
           {tslug}
         </Link>
         <span aria-hidden="true">/</span>
-        <Link
-          href={basePath}
-          className="transition-colors hover:text-foreground"
-        >
+        <Link href={basePath} className="transition-colors hover:text-foreground">
           Recettes
         </Link>
         <span aria-hidden="true">/</span>
@@ -151,7 +133,6 @@ export default async function RecipeEditPage({ params }: PageProps) {
         <span className="font-medium text-foreground">Édition</span>
       </nav>
 
-      {/* Hero */}
       <section className="relative overflow-hidden rounded-2xl border bg-gradient-to-br from-violet-500/5 via-background to-emerald-500/10 p-6 shadow-sm sm:p-8">
         <div
           aria-hidden="true"
@@ -198,7 +179,6 @@ export default async function RecipeEditPage({ params }: PageProps) {
         </div>
       </section>
 
-      {/* Formulaire */}
       <section aria-label="Formulaire d'édition" className="pt-2">
         <div className="mb-4 flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
           <Sparkles className="h-3.5 w-3.5" />

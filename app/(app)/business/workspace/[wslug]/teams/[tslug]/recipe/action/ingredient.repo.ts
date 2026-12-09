@@ -1,20 +1,25 @@
 /*
 path :           app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/action/ingredient.repo.ts
-tag :            ["action", "ingredient", "crud", "server-action", "autocomplete"]
+tag :            ["action", "ingredient", "crud", "server-action", "autocomplete", "bulk"]
 projectId:       <UltimateBaseApp>
 type:            action
 generic:         false
 
 role:            Server Actions pour le référentiel Ingredient (global, non
-                 scopé par workspace dans le schéma). Fournit le CRUD et la
-                 recherche par nom pour l'autocomplete de ingredient-picker.
-                 Contrôle d'authentification obligatoire ; aucune vérification
+                 scopé par workspace dans le schéma). Fournit le CRUD, la
+                 recherche par nom pour l'autocomplete de ingredient-picker,
+                 et l'upsert bulk (id → update, sans id → upsert par name)
+                 pour l'éditeur JSON de ingredients/page.tsx. Contrôle
+                 d'authentification obligatoire ; aucune vérification
                  multi-tenant car Ingredient n'a pas de workspaceId.
 
 flow:            ingredient-picker → searchIngredientsAction(query) → auth →
                  prisma.ingredient.findMany({ where: name contains }) → retour.
                  createIngredientAction → auth → schema → transaction (create +
                  M2M allergens + M2M categories) → revalidate.
+                 upsertIngredientsAction(raw) → auth → bulkIngredientsSchema
+                 → $transaction (update par id, upsert par name sinon) →
+                 retour { created, updated }.
 
 ecosystem:       Ingredient = [
                    "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/action/IngredientCategory.ts",
@@ -37,13 +42,17 @@ exports:         ["createIngredientAction",
                   "searchIngredientsAction",
                   "getIngredientAction",
                   "listIngredientsAction",
-                  "IngredientOption"]
+                  "upsertIngredientsAction",
+                  "IngredientOption",
+                  "UpsertIngredientsReport"]
 useBy:           ["@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/components/ingredient-picker.tsx",
                   "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/components/ingredient-form.tsx",
                   "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/ingredients/page.tsx",
+                  "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/ingredients/components/ingredients-json-editor.tsx",
                   "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/ingredients/[islug]/page.tsx"]
 
-userStories:     ["*en tant qu'utilisateur je veux rechercher un ingrédient par nom et en créer un à la volée"]
+userStories:     ["*en tant qu'utilisateur je veux rechercher un ingrédient par nom et en créer un à la volée",
+                  "*en tant qu'utilisateur je veux éditer en bulk le référentiel des ingrédients via JSON"]
 status:          planned
 pathChecked:     ✘false
 metaDataChecked: ✘false
@@ -56,7 +65,10 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { prisma } from "@/lib/db";
 import { auth } from "@/lib/auth/auth";
-import { ingredientSchema } from "@/lib/validations/ingredient";
+import {
+  ingredientSchema,
+  bulkIngredientsSchema,
+} from "@/lib/validations/ingredient";
 
 export type ActionResult<T = void> =
   | { success: true; data: T }
@@ -87,6 +99,15 @@ function zodToFieldErrors(
     out[key].push(issue.message);
   }
   return out;
+}
+
+function zodIssuesToMessage(
+  issues: ReadonlyArray<{ path: ReadonlyArray<PropertyKey>; message: string }>,
+): string {
+  const first = issues[0];
+  if (!first) return "JSON invalide";
+  const path = first.path.map(String).join(".");
+  return path ? `[${path}] ${first.message}` : first.message;
 }
 
 function errorMessage(error: unknown): string {
@@ -131,10 +152,10 @@ export async function createIngredientAction(
         unitPrice: data.unitPrice,
         displayOrder: data.displayOrder,
         allergens: allergenIds.length
-          ? { connect: allergenIds.map((id) => ({ id })) }
+          ? { connect: allergenIds.map((aId) => ({ id: aId })) }
           : undefined,
         ingredientCategories: categoryIds.length
-          ? { connect: categoryIds.map((id) => ({ id })) }
+          ? { connect: categoryIds.map((cId) => ({ id: cId })) }
           : undefined,
       },
       select: { id: true },
@@ -279,5 +300,132 @@ export async function listIngredientsAction() {
     });
   } catch {
     return [];
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Upsert bulk — consommé par ingredients/page.tsx (éditeur JSON)
+// ─────────────────────────────────────────────────────────────────────────────
+
+export type UpsertIngredientsReport = {
+  created: number;
+  updated: number;
+};
+
+export async function upsertIngredientsAction(
+  raw: unknown,
+): Promise<ActionResult<UpsertIngredientsReport>> {
+  const parsed = bulkIngredientsSchema.safeParse(raw);
+  if (!parsed.success) {
+    return { success: false, error: zodIssuesToMessage(parsed.error.issues) };
+  }
+
+  try {
+    await requireUser();
+
+    const report = await prisma.$transaction(async (tx) => {
+      let created = 0;
+      let updated = 0;
+      const seenIds = new Set<string>();
+      const seenNames = new Set<string>();
+
+      for (const item of parsed.data) {
+        if (item.id) {
+          // ── update par id
+          if (seenIds.has(item.id)) {
+            throw new Error(
+              `ID "${item.id}" apparaît plusieurs fois dans le JSON`,
+            );
+          }
+          seenIds.add(item.id);
+
+          const existing = await tx.ingredient.findUnique({
+            where: { id: item.id },
+            select: { id: true },
+          });
+          if (!existing) {
+            throw new Error(`ID "${item.id}" introuvable en base`);
+          }
+          await tx.ingredient.update({
+            where: { id: item.id },
+            data: {
+              name: item.name,
+              description: item.description ?? null,
+              imageUrl: item.imageUrl ?? null,
+              defaultUnit: item.defaultUnit ?? null,
+              unitPrice: item.unitPrice,
+              ...(item.displayOrder !== undefined && {
+                displayOrder: item.displayOrder,
+              }),
+              allergens: { set: item.allergenIds.map((aId) => ({ id: aId })) },
+              ingredientCategories: {
+                set: item.categoryIds.map((cId) => ({ id: cId })),
+              },
+            },
+          });
+          updated++;
+        } else {
+          // ── upsert par name (findFirst car name n'est pas @unique)
+          if (seenNames.has(item.name)) {
+            throw new Error(
+              `Le nom "${item.name}" apparaît plusieurs fois dans le JSON (fournissez un id pour lever l'ambiguïté)`,
+            );
+          }
+          seenNames.add(item.name);
+
+          const existingByName = await tx.ingredient.findFirst({
+            where: { name: item.name },
+            select: { id: true },
+          });
+          if (existingByName) {
+            await tx.ingredient.update({
+              where: { id: existingByName.id },
+              data: {
+                description: item.description ?? null,
+                imageUrl: item.imageUrl ?? null,
+                defaultUnit: item.defaultUnit ?? null,
+                unitPrice: item.unitPrice,
+                ...(item.displayOrder !== undefined && {
+                  displayOrder: item.displayOrder,
+                }),
+                allergens: {
+                  set: item.allergenIds.map((aId) => ({ id: aId })),
+                },
+                ingredientCategories: {
+                  set: item.categoryIds.map((cId) => ({ id: cId })),
+                },
+              },
+            });
+            updated++;
+          } else {
+            await tx.ingredient.create({
+              data: {
+                name: item.name,
+                description: item.description ?? null,
+                imageUrl: item.imageUrl ?? null,
+                defaultUnit: item.defaultUnit ?? null,
+                unitPrice: item.unitPrice,
+                displayOrder: item.displayOrder ?? 0,
+                allergens: item.allergenIds.length
+                  ? { connect: item.allergenIds.map((aId) => ({ id: aId })) }
+                  : undefined,
+                ingredientCategories: item.categoryIds.length
+                  ? {
+                      connect: item.categoryIds.map((cId) => ({ id: cId })),
+                    }
+                  : undefined,
+              },
+            });
+            created++;
+          }
+        }
+      }
+
+      return { created, updated };
+    });
+
+    return { success: true, data: report };
+  } catch (error) {
+    return { success: false, error: errorMessage(error) };
   }
 }

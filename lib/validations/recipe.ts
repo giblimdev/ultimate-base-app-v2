@@ -6,17 +6,17 @@ type:            helper
 generic:         false
 
 role:            Schémas Zod pour Recipe. CLIENT-SAFE : utilise UNITS,
-                 DIFFICULTIES, RECIPE_STATUSES de lib/constants.ts au lieu
-                 d'importer les enums Prisma runtime. Couvre le formulaire
-                 de création/édition (recipeCreateSchema / recipeUpdateSchema)
-                 et l'import JSON bulk (importRecipesSchema). Expose aussi
-                 CreateRecipeInput / UpdateRecipeInput (z.output, payloads
-                 validés pour les actions serveur) et BulkImportRecipesInput
-                 (alias sémantique pour les templates).
+                 DIFFICULTIES, RECIPE_STATUSES de lib/constants.ts.
+                 recipeIngredientSchema porte un `id` optionnel : sa présence
+                 en base = UPDATE (préserve l'id), son absence = CREATE.
+                 Expose les schémas et types nécessaires au formulaire,
+                 aux Server Actions, à l'éditeur JSON (recipeIngredientsArraySchema),
+                 et au format bulk import (recipeLineSchema, importRecipesSchema).
 
-flow:            recipeCreateSchema.parse(input) → payload validé ;
+flow:            recipeCreateSchema.parse → payload validé ;
                  recipeUpdateSchema.parse({ ...input, id }) → payload maj ;
-                 importRecipesSchema.parse(json) → bulk prêt à persister.
+                 recipeIngredientsArraySchema.parse(json) → ingrédients
+                 validés pour l'éditeur JSON.
 
 ecosystem:       Recipe = [
                    "@/lib/constants.ts",
@@ -36,6 +36,10 @@ exports:         ["recipeCreateSchema",
                   "recipeUpdateSchema",
                   "RecipeUpdateInput",
                   "UpdateRecipeInput",
+                  "recipeIngredientSchema",
+                  "RecipeIngredientInput",
+                  "RecipeIngredientOutput",
+                  "recipeIngredientsArraySchema",
                   "recipeStepLineSchema",
                   "RecipeStepLineInput",
                   "recipeLineSchema",
@@ -43,13 +47,13 @@ exports:         ["recipeCreateSchema",
                   "importRecipesSchema",
                   "ImportRecipesInput",
                   "BulkImportRecipesInput"]
-useBy:           ["@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/components/recipe-form.tsx",
-                  "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/[rslug]/edit/page.tsx",
-                  "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/action/recipe.ts",
-                  "@/lib/reciepe/serialize-recipes.ts",
-                  "@/lib/json-templates/recipe.ts"]
+useBy:           ["@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/action/recipe.ts",
+                  "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/services/recipe.service.ts",
+                  "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/components/recipe-form.tsx",
+                  "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/components/ingredients-json-editor.tsx"]
 
 userStories:     ["*en tant qu'utilisateur je veux créer ou éditer une recette complète",
+                  "*en tant qu'utilisateur je veux éditer les ingrédients en JSON et mettre à jour par id",
                   "*en tant que développeur je veux importer des recettes en JSON"]
 status:          planned
 pathChecked:     ✘false
@@ -74,7 +78,7 @@ import {
 } from "@/lib/validations/ingredient";
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Helpers (mêmes conventions que lib/validations/ingredient.ts)
+// Helpers
 // ─────────────────────────────────────────────────────────────────────────────
 
 function requiredString(min: number, max: number, field: string) {
@@ -106,10 +110,12 @@ const displayOrderSchema = z
   .default(0);
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Sous-schémas du formulaire de recette
+// Ingrédient de recette (formulaire + éditeur JSON + service)
 // ─────────────────────────────────────────────────────────────────────────────
 
-const recipeIngredientSchema = z.object({
+export const recipeIngredientSchema = z.object({
+  /** id du RecipeIngredient en base. Présent = UPDATE, absent = CREATE. */
+  id: z.cuid("Identifiant d'ingrédient invalide").optional(),
   name: requiredString(1, 120, "Le nom de l'ingrédient"),
   description: optionalString(500, "La description"),
   quantity: z
@@ -120,6 +126,12 @@ const recipeIngredientSchema = z.object({
   displayOrder: displayOrderSchema,
   ingredientId: z.cuid("Identifiant d'ingrédient invalide").nullish(),
 });
+
+export type RecipeIngredientInput = z.input<typeof recipeIngredientSchema>;
+export type RecipeIngredientOutput = z.output<typeof recipeIngredientSchema>;
+
+/** Schéma array utilisé par l'éditeur JSON et la validation bulk. */
+export const recipeIngredientsArraySchema = z.array(recipeIngredientSchema);
 
 const recipeStepSchema = z.object({
   instruction: requiredString(1, 2000, "L'instruction"),
@@ -132,7 +144,7 @@ const recipeStepSchema = z.object({
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Schéma de création (formulaire)
+// Création / mise à jour (formulaire)
 // ─────────────────────────────────────────────────────────────────────────────
 
 export const recipeCreateSchema = z.object({
@@ -181,29 +193,18 @@ export const recipeCreateSchema = z.object({
   steps: z.array(recipeStepSchema).default([]),
 });
 
-/** Type d'entrée du formulaire de création (ce que RHF manipule). */
 export type RecipeCreateInput = z.input<typeof recipeCreateSchema>;
-
-/** Payload validé par `recipeCreateSchema.parse()` — destiné aux actions. */
 export type CreateRecipeInput = z.output<typeof recipeCreateSchema>;
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Schéma de mise à jour — identique à la création + `id` requis
-// ─────────────────────────────────────────────────────────────────────────────
 
 export const recipeUpdateSchema = recipeCreateSchema.extend({
   id: z.cuid("Identifiant de recette invalide"),
 });
 
-/** Type d'entrée du formulaire d'édition (ce que RHF manipule). */
 export type RecipeUpdateInput = z.input<typeof recipeUpdateSchema>;
-
-/** Payload validé par `recipeUpdateSchema.parse()` — destiné aux actions. */
 export type UpdateRecipeInput = z.output<typeof recipeUpdateSchema>;
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Import JSON bulk — consommé par lib/reciepe/serialize-recipes.ts
-// et lib/json-templates/recipe.ts
+// Import JSON bulk
 // ─────────────────────────────────────────────────────────────────────────────
 
 export const recipeStepLineSchema = z.object({
@@ -250,9 +251,6 @@ export const importRecipesSchema = z.object({
 });
 
 export type ImportRecipesInput = z.infer<typeof importRecipesSchema>;
-
-/** Alias sémantique pour les templates JSON (même structure). */
 export type BulkImportRecipesInput = ImportRecipesInput;
 
-/** Réexport pratique pour les consommateurs qui itèrent sur les lignes. */
 export type { IngredientLineInput };

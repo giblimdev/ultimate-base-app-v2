@@ -18,7 +18,7 @@ role:            Page de création de recette. Page authentifiée et
 
 flow:            params → resolveRecipeContext (auth) → <RecipeForm mode="create" />.
 
-ecosystem:       Recipe = [voir entête partagée]
+ecosystem:       Recipe = [voir entête partagée] 
 relatedFiles:    ["@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/components/recipe-form.tsx",
                   "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/action/recipe.ts"]
 imports:         ["next/link",

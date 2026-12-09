@@ -6,7 +6,7 @@ type:            page
 generic:         false
 
 role:            Page détail d'un ingrédient. Page authentifiée et
-                 team-scoped → `export const instant = false`. Résout le
+                 team-scoped → `export const instant = false`. Résout le 
                  contexte, fetch via getIngredientAction(id), notFound()
                  si absent. Affiche nom, description, image, unité par
                  défaut, prix, allergènes, catégories, dans une mise en
