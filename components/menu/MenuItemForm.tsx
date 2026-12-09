@@ -301,7 +301,7 @@ export function MenuItemForm({
     <form onSubmit={handleSubmit} className="flex flex-col gap-6">
       <div className="flex flex-col gap-4">
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="item-section">Section</Label>
+          <Label htmlFor="item-section">Categories</Label>
           <Select
             value={sectionValue}
             onValueChange={(v) => {
@@ -326,8 +326,8 @@ export function MenuItemForm({
           </Select>
           {sections.length === 0 ? (
             <p className="text-xs text-muted-foreground">
-              Aucune section active. Vous pourrez en créer une et l&apos;assigner
-              plus tard.
+              Aucune section active. Vous pourrez en créer une et
+              l&apos;assigner plus tard.
             </p>
           ) : null}
         </div>
