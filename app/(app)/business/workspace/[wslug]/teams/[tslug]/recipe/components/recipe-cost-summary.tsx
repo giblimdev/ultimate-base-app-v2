@@ -21,7 +21,7 @@ ecosystem:       Recipe = [voir entête partagée]
 relatedFiles:    ["@/lib/constants.ts",
                   "@/lib/utils/units.ts",
                   "@/types/recipe/index.ts"]
-imports:         ["@/lib/utils",
+imports:         ["@/lib/utils", 
                   "@/lib/constants",
                   "@/lib/utils/units",
                   "@/types/recipe"]
@@ -50,7 +50,10 @@ function formatCurrency(value: number | null, currency = "EUR"): string {
   return value.toLocaleString("fr-FR", { style: "currency", currency });
 }
 
-export function RecipeCostSummary({ breakdown, className }: RecipeCostSummaryProps) {
+export function RecipeCostSummary({
+  breakdown,
+  className,
+}: RecipeCostSummaryProps) {
   return (
     <div className={cn("flex flex-col gap-3", className)}>
       <div className="overflow-x-auto rounded-lg border">
@@ -60,16 +63,30 @@ export function RecipeCostSummary({ breakdown, className }: RecipeCostSummaryPro
           </caption>
           <thead className="bg-muted/40 text-xs uppercase text-muted-foreground">
             <tr>
-              <th scope="col" className="px-3 py-2 text-left font-medium">Ingrédient</th>
-              <th scope="col" className="px-3 py-2 text-right font-medium">Quantité</th>
-              <th scope="col" className="hidden px-3 py-2 text-right font-medium sm:table-cell">Prix unit.</th>
-              <th scope="col" className="px-3 py-2 text-right font-medium">Sous-total</th>
+              <th scope="col" className="px-3 py-2 text-left font-medium">
+                Ingrédient
+              </th>
+              <th scope="col" className="px-3 py-2 text-right font-medium">
+                Quantité
+              </th>
+              <th
+                scope="col"
+                className="hidden px-3 py-2 text-right font-medium sm:table-cell"
+              >
+                Prix unit.
+              </th>
+              <th scope="col" className="px-3 py-2 text-right font-medium">
+                Sous-total
+              </th>
             </tr>
           </thead>
           <tbody>
             {breakdown.lineItems.length === 0 && (
               <tr>
-                <td colSpan={4} className="px-3 py-6 text-center text-muted-foreground">
+                <td
+                  colSpan={4}
+                  className="px-3 py-6 text-center text-muted-foreground"
+                >
                   Aucun ingrédient à calculer.
                 </td>
               </tr>
@@ -104,12 +121,18 @@ export function RecipeCostSummary({ breakdown, className }: RecipeCostSummaryPro
                       )}
                     </div>
                   </td>
-                  <td className="px-3 py-2 text-right tabular-nums">{quantityText}</td>
+                  <td className="px-3 py-2 text-right tabular-nums">
+                    {quantityText}
+                  </td>
                   <td className="hidden px-3 py-2 text-right tabular-nums sm:table-cell">
-                    {line.unitPrice != null ? formatCurrency(line.unitPrice, breakdown.currency) : "—"}
+                    {line.unitPrice != null
+                      ? formatCurrency(line.unitPrice, breakdown.currency)
+                      : "—"}
                   </td>
                   <td className="px-3 py-2 text-right tabular-nums">
-                    {line.subtotal != null ? formatCurrency(line.subtotal, breakdown.currency) : "—"}
+                    {line.subtotal != null
+                      ? formatCurrency(line.subtotal, breakdown.currency)
+                      : "—"}
                   </td>
                 </tr>
               );
@@ -138,8 +161,9 @@ export function RecipeCostSummary({ breakdown, className }: RecipeCostSummaryPro
 
       {breakdown.missingPrices.length > 0 && (
         <p className="text-xs text-amber-700">
-          {breakdown.unresolvedLines} ingrédient{breakdown.unresolvedLines > 1 ? "s" : ""} sans
-          prix résolu : {breakdown.missingPrices.join(", ")}.
+          {breakdown.unresolvedLines} ingrédient
+          {breakdown.unresolvedLines > 1 ? "s" : ""} sans prix résolu :{" "}
+          {breakdown.missingPrices.join(", ")}.
         </p>
       )}
     </div>

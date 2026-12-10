@@ -77,7 +77,7 @@ export default async function EditIngredientPage({ params }: PageProps) {
   const teamBase = `${workspaceBase}/teams/${tslug}`;
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="m-8 flex flex-col gap-8">
       <nav
         aria-label="Fil d'Ariane"
         className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"

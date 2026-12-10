@@ -1,6 +1,6 @@
 /*
 path :           app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/services/recipe.service.ts
-tag :            ["service", "recipe", "orchestration", "transaction", "duplication", "publication"]
+tag :            ["service", "recipe", "orchestration", "transaction", "duplication", "publication", "ingredient-linker"]
 projectId:       <UltimateBaseApp>
 type:            helper
 generic:         false
@@ -14,13 +14,28 @@ role:            Orchestration métier du domaine Recipe. Transactions Prisma
                  Reçoit en entrée les payloads VALIDÉS (CreateRecipeInput /
                  UpdateRecipeInput = z.output).
 
+                 ⚠️ NOTE ingredientId : dans updateRecipe, la branche
+                 `update:` des ingrédients NE MET PLUS À JOUR `ingredientId`.
+                 Raison : le rattachement au référentiel Ingredient est géré
+                 exclusivement par linkRecipeIngredientAction (action
+                 dédiée, cf. recipe/action/ingredient-link.ts). Si le
+                 formulaire RHF (qui contient un état local obsolète de
+                 `ingredientId`) réécrivait cette colonne à chaque save,
+                 il écraserait un rattachement fait juste avant via le
+                 linker, sans que l'utilisateur s'en rende compte.
+                 La branche `create:` conserve `ingredientId` pour permettre
+                 l'import JSON et l'ajout direct d'un ingrédient référencé
+                 (nouvelle ligne sans id).
+
 flow:            createRecipe → slug unique → $transaction → nested create.
                  updateRecipe → slug unique → delete ciblé ingrédients retirés
-                 → create (sans id) + update (avec id) → update Recipe.
+                 → create (sans id) + update (avec id, SANS ingredientId)
+                 → update Recipe.
                  listRecipes → findMany + count → projectToCard.
 
 ecosystem:       Recipe = [
                    "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/action/recipe.ts",
+                   "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/action/ingredient-link.ts",
                    "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/services/allergen.service.ts",
                    "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/services/cost.service.ts",
                    "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/services/recipe.service.ts",
@@ -33,9 +48,7 @@ ecosystem:       Recipe = [
 relatedFiles:    ["@/lib/db.ts",
                   "@/lib/validations/recipe.ts",
                   "@/types/recipe/index.ts",
-                  "@/services/cost.service.ts",
-                  "@/services/allergen.service.ts",
-                  "@/services/slug.service.ts"]
+                  "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/action/ingredient-link.ts"]
 imports:         ["@/lib/db",
                   "@/lib/generated/prisma/client",
                   "@/lib/validations/recipe",
@@ -57,10 +70,11 @@ exports:         ["RecipeContext",
 useBy:           ["@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/action/recipe.ts"]
 
 userStories:     ["*en tant qu'utilisateur je veux créer une recette avec ingrédients et étapes de façon atomique",
-                  "*en tant qu'utilisateur je veux modifier une recette sans perdre les ids de mes ingrédients"]
+                  "*en tant qu'utilisateur je veux modifier une recette sans perdre les ids de mes ingrédients",
+                  "*en tant qu'utilisateur je veux que mes rattachements au référentiel survivent à un save du formulaire"]
 status:          planned
-pathChecked:     ✘false
-metaDataChecked: ✘false
+pathChecked:     ✔true
+metaDataChecked: ✔true
 scriptChecked:   ✘false
 */
 
@@ -176,6 +190,8 @@ export async function createRecipe(input: {
             quantity: ing.quantity ?? null,
             unit: ing.unit ?? null,
             displayOrder: ing.displayOrder || index,
+            // Conservé en création : import JSON et ajout direct d'un
+            // ingrédient référencé sont autorisés (nouvelle ligne).
             ingredientId: ing.ingredientId ?? null,
           })),
         },
@@ -193,7 +209,8 @@ export async function createRecipe(input: {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Mise à jour — préserve les ids d'ingrédients existants
+// Mise à jour — préserve les ids d'ingrédients existants ET les rattachements
+// au référentiel (ingredientId) faits via linkRecipeIngredientAction.
 // ─────────────────────────────────────────────────────────────────────────────
 
 export async function updateRecipe(input: {
@@ -273,6 +290,8 @@ export async function updateRecipe(input: {
         cookMinutes: data.cookMinutes,
         ingredients: data.ingredients
           ? {
+              // CREATE : nouvelle ligne sans id — on autorise ingredientId
+              // (import JSON, ajout direct référencé).
               create: data.ingredients
                 .filter((ing) => !ing.id)
                 .map((ing, index) => ({
@@ -283,6 +302,12 @@ export async function updateRecipe(input: {
                   displayOrder: ing.displayOrder || index,
                   ingredientId: ing.ingredientId ?? null,
                 })),
+              // UPDATE : ligne existante — on NE touche PAS à ingredientId.
+              // Le rattachement au référentiel est géré exclusivement par
+              // linkRecipeIngredientAction (ingredient-link.ts). Sans ce
+              // retrait, le formulaire RHF (qui porte un état local obsolète
+              // de `ingredientId`) écraserait un rattachement fait juste
+              // avant via le linker.
               update: data.ingredients
                 .filter(
                   (ing): ing is typeof ing & { id: string } => !!ing.id,
@@ -295,7 +320,7 @@ export async function updateRecipe(input: {
                     quantity: ing.quantity ?? null,
                     unit: ing.unit ?? null,
                     displayOrder: ing.displayOrder ?? 0,
-                    ingredientId: ing.ingredientId ?? null,
+                    // ingredientId : VOLONTAIREMENT OMIS (voir ci-dessus).
                   },
                 })),
             }
@@ -428,6 +453,8 @@ export async function duplicateRecipe(input: {
             quantity: ing.quantity,
             unit: ing.unit,
             displayOrder: ing.displayOrder,
+            // Conservation légitime : duplication d'une ligne existante
+            // (create pas update), donc le rattachement est repris.
             ingredientId: ing.ingredientId,
           })),
         },

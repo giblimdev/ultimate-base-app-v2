@@ -606,7 +606,7 @@ model MenuItem {
 
 ////////////////////////
 ///// RECETTES     /////
-////////////////////////
+//////////////////////// 
 enum Unit {
   G // gramme { base: "g",  factor: 1 },
   KG // kilogramme { base: "g",  factor: 1000 },

@@ -1,6 +1,6 @@
 /*
 path :           app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/new/page.tsx
-tag :            ["page", "recipe", "create", "server", "blocking-route"]
+tag :            ["page", "recipe", "create", "server", "blocking-route", "json-import"]
 projectId:       <UltimateBaseApp>
 type:            page
 generic:         false
@@ -11,29 +11,38 @@ role:            Page de création de recette. Page authentifiée et
                  `export const instant = false` déclare explicitement la
                  route comme "blocking" — c'est l'usage prévu par Next.js 16
                  pour les pages dont le rendu initial dépend de la session.
-                 Rendu retravaillé : breadcrumb Workspaces / workspace /
-                 team / Recettes, hero gradient avec icône ChefHat, séparateur
-                 avant le formulaire pour bien marquer la transition
-                 contexte → saisie.
+                 Fetch une seule fois les référentiels (allergènes +
+                 ingrédients) et les SÉRIALISE (unitPrice: number, PAS
+                 Decimal) avant de les passer en props à RecipeJsonImport,
+                 qui est un Client Component.
+                 Le formulaire manuel (RecipeForm) reste disponible au-dessus,
+                 et le panneau d'import JSON (RecipeJsonImport) en dessous.
 
-flow:            params → resolveRecipeContext (auth) → <RecipeForm mode="create" />.
+flow:            params → resolveRecipeContext (auth) → prisma.allergen.findMany
+                 + prisma.ingredient.findMany → sérialisation (Decimal → number)
+                 → <RecipeForm mode="create" /> puis <RecipeJsonImport ... />.
 
-ecosystem:       Recipe = [voir entête partagée] 
+ecosystem:       Recipe = [voir entête partagée]
 relatedFiles:    ["@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/components/recipe-form.tsx",
-                  "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/action/recipe.ts"]
+                  "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/components/recipe-json-import.tsx",
+                  "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/action/recipe.ts",
+                  "@/lib/db.ts"]
 imports:         ["next/link",
                   "lucide-react",
                   "@/components/ui/button",
                   "@/lib/utils",
+                  "@/lib/db",
                   "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/action/recipe",
-                  "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/components/recipe-form"]
+                  "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/components/recipe-form",
+                  "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/components/recipe-json-import"]
 exports:         ["default", "instant"]
 useBy:           []
 
-userStories:     ["*en tant qu'utilisateur je veux créer une recette complète"]
+userStories:     ["*en tant qu'utilisateur je veux créer une recette complète",
+                  "*en tant qu'utilisateur je veux créer une recette complète depuis un JSON généré par IA"]
 status:          planned
-pathChecked:     ✘false
-metaDataChecked: ✘false
+pathChecked:     ✔true
+metaDataChecked: ✔true
 scriptChecked:   ✘false
 */
 
@@ -42,17 +51,58 @@ scriptChecked:   ✘false
 export const instant = false;
 
 import Link from "next/link";
-import { ArrowLeft, ChefHat, Plus, Sparkles } from "lucide-react";
+import { ArrowLeft, ChefHat, FileJson, Plus, Sparkles } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { prisma } from "@/lib/db";
 import { resolveRecipeContext } from "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/action/recipe";
 import { RecipeForm } from "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/components/recipe-form";
+import {
+  RecipeJsonImport,
+  type AllergenRef,
+  type IngredientRef,
+} from "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/components/recipe-json-import";
 
 type PageProps = { params: Promise<{ wslug: string; tslug: string }> };
 
 export default async function NewRecipePage({ params }: PageProps) {
   const { wslug, tslug } = await params;
   await resolveRecipeContext(wslug, tslug);
+
+  // ── Fetch + sérialisation des référentiels ──
+  // IMPORTANT : prisma renvoie unitPrice en Decimal. On le convertit en
+  // number ICI pour éviter l'erreur "Decimal objects are not supported"
+  // au passage vers le Client Component <RecipeJsonImport />.
+  const [allergenRows, ingredientRows] = await Promise.all([
+    prisma.allergen.findMany({
+      orderBy: [{ displayOrder: "asc" }, { name: "asc" }],
+      select: { id: true, name: true, description: true },
+    }),
+    prisma.ingredient.findMany({
+      orderBy: [{ displayOrder: "asc" }, { name: "asc" }],
+      select: {
+        id: true,
+        name: true,
+        defaultUnit: true,
+        unitPrice: true,
+        allergens: { select: { name: true } },
+      },
+    }),
+  ]);
+
+  const allergenRefs: AllergenRef[] = allergenRows.map((a) => ({
+    id: a.id,
+    name: a.name,
+    description: a.description ?? null,
+  }));
+
+  const ingredientRefs: IngredientRef[] = ingredientRows.map((i) => ({
+    id: i.id,
+    name: i.name,
+    defaultUnit: i.defaultUnit,
+    unitPrice: Number(i.unitPrice), // ← Decimal → number
+    allergens: i.allergens.map((al) => al.name),
+  }));
 
   const basePath = `/business/workspace/${wslug}/teams/${tslug}/recipe`;
   const workspaceBase = `/business/workspace/${wslug}`;
@@ -124,7 +174,7 @@ export default async function NewRecipePage({ params }: PageProps) {
               </div>
               <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
                 Renseignez les informations, les ingrédients et les étapes pour
-                créer votre recette.
+                créer votre recette — ou collez un JSON généré par IA.
               </p>
             </div>
           </div>
@@ -144,13 +194,27 @@ export default async function NewRecipePage({ params }: PageProps) {
         </div>
       </section>
 
-      {/* Formulaire */}
+      {/* Formulaire manuel */}
       <section aria-label="Formulaire de création" className="pt-2">
         <div className="mb-4 flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
           <Sparkles className="h-3.5 w-3.5" />
           <span>Détails de la recette</span>
         </div>
         <RecipeForm mode="create" wslug={wslug} tslug={tslug} />
+      </section>
+
+      {/* Import JSON (IA) */}
+      <section aria-label="Import JSON" className="pt-2">
+        <div className="mb-4 flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+          <FileJson className="h-3.5 w-3.5" />
+          <span>Ou créer depuis un JSON</span>
+        </div>
+        <RecipeJsonImport
+          wslug={wslug}
+          tslug={tslug}
+          allergens={allergenRefs}
+          ingredients={ingredientRefs}
+        />
       </section>
     </div>
   );

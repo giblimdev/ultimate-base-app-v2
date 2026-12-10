@@ -24,7 +24,7 @@ relatedFiles:    ["@/lib/utils/units.ts",
                   "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/components/recipe-cost-summary.tsx"]
 imports:         ["@/lib/utils",
                   "@/lib/constants",
-                  "@/lib/utils/units",
+                  "@/lib/utils/units", 
                   "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/services/cost.service",
                   "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/services/allergen.service",
                   "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/services/recipe.service",

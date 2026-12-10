@@ -1,25 +1,33 @@
 /*
 path :           app/(app)/scrum/actions/task.ts
 tag :            ["scrum", "action", "task", "crud", "server",
-                  "add", "update", "remove", "reorder"]
+                  "add", "update", "remove", "reorder", "duplicate"]
 projectId:       <UltimateBaseApp>
 type:            action
 generic:         false
 
-role:            Server Actions CRUD des tâches d'un projet Scrum. Quatre
-                 actions : addTask, updateTask, removeTask, reorderTasks.
-                 Une tâche peut être rattachée à une US via usId (DnD
-                 tasks→US géré par dnd.ts, pas ici). Valide via Zod,
-                 appelle requireScrumOwner, charge l'arbre, mute tasks,
-                 réécrit via replaceScrumTree, revalidatePath. L'enum
-                 entity de removeEntityInputSchema est "task".
+role:            Server Actions CRUD des tâches d'un projet Scrum. Cinq
+                 actions : addTask, updateTask, removeTask,
+                 duplicateTask, reorderTasks. Une tâche peut être
+                 rattachée à une US via usId (DnD tasks→US géré par
+                 dnd.ts, pas ici). Valide via Zod, appelle
+                 requireScrumOwner, charge l'arbre, mute tasks, réécrit
+                 via replaceScrumTree, revalidatePath. L'enum entity de
+                 removeEntityInputSchema est "task". duplicateTask
+                 clone une tâche existante (même usId, done remis à
+                 false, titre suffixé « (copie) » ou « (copie N) »),
+                 position en fin de liste.
 
 flow:            addTask({ scrumId, data }) → zod.safeParse → charge
                  tree → nextPosition(tree.tasks) → createTask → push →
                  replaceScrumTree → revalidatePath. updateTask({ scrumId,
                  taskId, patch }) → merge. removeTask({ scrumId, entity:
-                 "task", entityId }) → filter + réindexe. reorderTasks
-                 (scrumId, orderedIds) → map position.
+                 "task", entityId }) → filter + réindexe.
+                 duplicateTask({ scrumId, taskId }) → find source →
+                 nextCopyTitle → createTask({ title: copy, usId:
+                 source.usId, done: false, position: nextPosition })
+                 → push → replaceScrumTree. reorderTasks(scrumId,
+                 orderedIds) → map position.
 
 ecosystem:       Scrum = [
                    "@/app/(app)/scrum/actions/epic.ts",
@@ -68,17 +76,19 @@ imports:         ["next/cache", "zod", "@/lib/scrum/queries",
                   "@/lib/scrum/mutations", "@/lib/scrum/access",
                   "@/lib/scrum/defaults", "@/lib/scrum/schema",
                   "@/app/(app)/scrum/actions/project"]
-exports:         ["addTask", "updateTask", "removeTask", "reorderTasks"]
+exports:         ["addTask", "updateTask", "removeTask",
+                  "duplicateTask", "reorderTasks"]
 useBy:           ["@/components/scrum/TaskBoard.tsx",
                   "@/app/(app)/scrum/projects/[projectId]/tasks/page.tsx"]
 
 userStories:     ["*en tant qu'utilisateur je veux ajouter une tâche à une US",
                   "*en tant qu'utilisateur je veux cocher une tâche comme faite",
-                  "*en tant qu'utilisateur je veux supprimer ou réordonner les tâches"]
+                  "*en tant qu'utilisateur je veux supprimer ou réordonner les tâches",
+                  "*en tant qu'utilisateur je veux dupliquer une tâche existante"]
 status:          wip
 pathChecked:     ✔true
 metaDataChecked: ✔true
-scriptChecked:   ✔true
+scriptChecked:   ✘false
 */
 "use server";
 
@@ -90,6 +100,7 @@ import { requireScrumOwner } from "@/lib/scrum/access";
 import { createTask, nextPosition } from "@/lib/scrum/defaults";
 import { removeEntityInputSchema } from "@/lib/scrum/schema";
 import type { ActionResult } from "@/app/(app)/scrum/actions/project";
+import type { Task } from "@/lib/scrum/types";
 
 const taskDataSchema = z.object({
   title: z.string().min(1).max(255),
@@ -101,6 +112,24 @@ function revalidateProject(scrumId: string) {
   revalidatePath("/scrum/projects");
   revalidatePath(`/scrum/projects/${scrumId}`);
   revalidatePath(`/scrum/projects/${scrumId}/tasks`);
+}
+
+/**
+ * Calcule un titre unique pour une copie de tâche.
+ * - base → "Titre (copie)"
+ * - si déjà pris → "Titre (copie 2)", "Titre (copie 3)"…
+ * - si le titre source finit déjà par "(copie…)", on le retire d'abord.
+ */
+function nextCopyTitle(baseTitle: string, existing: Task[]): string {
+  const base = baseTitle.replace(/ \(copie(?: \d+)?\)$/, "");
+  const first = `${base} (copie)`;
+  if (!existing.some((t) => t.title === first)) return first;
+
+  let n = 2;
+  while (existing.some((t) => t.title === `${base} (copie ${n})`)) {
+    n += 1;
+  }
+  return `${base} (copie ${n})`;
 }
 
 export async function addTask(input: unknown): Promise<ActionResult> {
@@ -189,6 +218,46 @@ export async function removeTask(input: unknown): Promise<ActionResult> {
     .map((t, idx) => ({ ...t, position: idx }));
 
   await replaceScrumTree(scrumId, { ...tree, tasks: next });
+  revalidateProject(scrumId);
+  return { ok: true };
+}
+
+export async function duplicateTask(input: unknown): Promise<ActionResult> {
+  const parsed = z
+    .object({
+      scrumId: z.string().min(1),
+      taskId: z.string().min(1),
+    })
+    .safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: "Données invalides.",
+      issues: parsed.error.issues.map(
+        (i) => `${i.path.join(".") || "(racine)"} : ${i.message}`,
+      ),
+    };
+  }
+  const { scrumId, taskId } = parsed.data;
+  await requireScrumOwner(scrumId);
+
+  const tree = await loadScrumTree(scrumId);
+  if (!tree) return { ok: false, error: "Projet introuvable." };
+
+  const source = tree.tasks.find((t) => t.id === taskId);
+  if (!source) return { ok: false, error: "Tâche introuvable." };
+
+  const copy = createTask({
+    title: nextCopyTitle(source.title, tree.tasks),
+    usId: source.usId,
+    done: false,
+    position: nextPosition(tree.tasks),
+  });
+
+  await replaceScrumTree(scrumId, {
+    ...tree,
+    tasks: [...tree.tasks, copy],
+  });
   revalidateProject(scrumId);
   return { ok: true };
 }

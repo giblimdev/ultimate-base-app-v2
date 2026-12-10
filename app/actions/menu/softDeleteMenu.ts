@@ -5,16 +5,24 @@ projectId:       <UltimateBaseApp>
 type:            action
 generic:         false
 
-role:            Soft delete d'un Menu : status → ARCHIVED.
+role:            Soft delete d'un Menu : status → ARCHIVED. Invalide
+                 TOUTE la branche team (page team + /menu +
+                 /menu/categories + /menu/items) via revalidatePath
+                 avec le 2e argument "layout" — sans ça, la page détail
+                 de la team continue d'afficher le menu supprimé après
+                 router.refresh() (cache d'une version antérieure).
 flow:            "use server" → zod id → prisma.menu.update
-                 { status: "ARCHIVED" } → revalidatePath (/menu).
+                 { status: "ARCHIVED" } → revalidatePath(teamBase,
+                 "layout") → { ok: true }.
 ecosystem:       Menu = [ ...voir lib/validations/menu.ts... ]
-relatedFiles:    ["@/lib/db"]
+relatedFiles:    ["@/lib/db",
+                  "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/components/team-menus-section.tsx"]
 imports:         ["server-only", "zod", "@/lib/db", "next/cache"]
-exports:         ["softDeleteMenu"]
-useBy:           ["@/components/menu/MenuSectionCard.tsx"]
+exports:         ["softDeleteMenu", "SoftDeleteMenuResult"]
+useBy:           ["@/app/(app)/business/workspace/[wslug]/teams/[tslug]/components/team-menus-section.tsx"]
 
-userStories:     ["*en tant que je veux archiver une carte"]
+userStories:     ["*en tant que je veux archiver une carte",
+                  "*en tant qu'utilisateur je veux supprimer un menu et voir la liste se mettre à jour sans F5"]
 status:          wip
 pathChecked:     ✔true
 metaDataChecked: ✔true
@@ -31,7 +39,9 @@ const schema = z.object({ id: z.string().cuid() });
 
 export type SoftDeleteMenuResult = { ok: true } | { ok: false; error: string };
 
-export async function softDeleteMenu(raw: unknown): Promise<SoftDeleteMenuResult> {
+export async function softDeleteMenu(
+  raw: unknown,
+): Promise<SoftDeleteMenuResult> {
   const parsed = schema.safeParse(raw);
   if (!parsed.success) return { ok: false, error: "Identifiant invalide" };
 
@@ -44,9 +54,13 @@ export async function softDeleteMenu(raw: unknown): Promise<SoftDeleteMenuResult
         team: { select: { slug: true } },
       },
     });
-    revalidatePath(
-      `/business/workspace/${menu.workspace.slug}/teams/${menu.team.slug}/menu`,
-    );
+
+    // Invalide toute la branche team en une fois : page team elle-même,
+    // /menu, /menu/categories, /menu/items. Évite le cache stale qui
+    // laissait le menu supprimé visible jusqu'à un F5 manuel.
+    const teamBase = `/business/workspace/${menu.workspace.slug}/teams/${menu.team.slug}`;
+    revalidatePath(teamBase, "layout");
+
     return { ok: true };
   } catch (error) {
     return {

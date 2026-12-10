@@ -15,7 +15,7 @@ role:            Zone de dépôt d'image réutilisable (recette + ingrédient).
 
 flow:            click/drop → validate(file) → preview immédiat → fetch POST
                  multipart vers endpoint → { url } → onChange(url) → onSuccess.
-                 Erreur réseau ou 4xx → onError(message) et preview supprimé.
+                 Erreur réseau ou 4xx → onError(message) et preview supprimé. 
 
 ecosystem:       Recipe = [
                    "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/components/ui/image-upload.tsx",
@@ -140,9 +140,7 @@ export function ImageUpload({
 
         if (!response.ok) {
           const body = await response.text().catch(() => "");
-          throw new Error(
-            body || `Échec de l'upload (${response.status})`,
-          );
+          throw new Error(body || `Échec de l'upload (${response.status})`);
         }
 
         const json = (await response.json()) as { url?: string };

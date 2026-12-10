@@ -1,66 +1,72 @@
 /*
 path :           app/(app)/business/workspace/[wslug]/teams/[tslug]/page.tsx
-tag :            ["team", "page", "detail", "crud", "workspace", "menu", "category"]
+tag :            ["team", "page", "detail", "crud", "workspace", "menu",
+                  "category", "section"]
 projectId:       <UltimateBaseApp>
 type :           page
 generic:         false
 
-role:            Page détail d'une Team (restaurant). Affiche un hero gradient
-                 (icône + nom + breadcrumb + actions), une rangée de cartes
-                 statistiques colorées (membres, menus, sections, plats,
-                 ordre), une carte description optionnelle, puis un browser
-                 à deux colonnes : catégories à gauche (triées par
-                 displayOrder), grille de plats à droite. MenuCategoryBrowser
-                 client, useState. Le rendu est isolé dans un <Suspense> avec
-                 un skeleton dédié pour respecter les Cache Components de
-                 Next.js 16 (connection() est une donnée runtime).
+role:            Page détail d'une Team (restaurant). Affiche un hero
+                 gradient (icône + nom + badge + description + actions),
+                 une section « Menus » (CRUD complet via TeamMenusSection),
+                 puis un browser à deux colonnes : catégories à gauche
+                 (triées par displayOrder), grille de plats à droite.
+                 MenuCategoryBrowser client, useState. Le rendu est isolé
+                 dans un <Suspense> avec un skeleton dédié pour respecter
+                 les Cache Components de Next.js 16 (connection() est une
+                 donnée runtime).
+                 Depuis cette version :
+                 - plus de rangée de cartes stats (Membres / Menus /
+                   Sections / Plats) ni de ligne « Ordre d'affichage » ;
+                 - section « Menus » (TeamMenusSection) avec CRUD complet
+                   (créer / éditer / supprimer / sélectionner un menu) ;
+                 - le browser n'est rendu que s'il y a au moins un menu.
 
 flow:            TeamDetailPage → <Suspense> → TeamDetailContent
                  (await params { wslug, tslug } → connection() →
                  workspace.findUnique by slug → team.findFirst by
                  { workspaceId, slug } → menu.findMany with sections +
-                 menuItem.findMany → notFound() → tri sections + items par
-                 displayOrder → MenuCategoryBrowser).
+                 menuItem.findMany → notFound() → tri sections + items →
+                 breadcrumb + hero + TeamMenusSection + (empty items
+                 state ou MenuCategoryBrowser)).
 
-ecosystem:       Menu = [ ...voir lib/validations/menu.ts... ]
+ecosystem:       Team = [
+                   "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/page.tsx",
+                   "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/components/team-menus-section.tsx",
+                   "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/components/team-layout-content.tsx",
+                   "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/components/team-tabs.tsx",
+                 ]
 relatedFiles:    ["@/lib/db", "@/components/ui/card", "@/components/ui/badge",
                   "@/components/ui/button",
-                  "@/components/menu/MenuCategoryBrowser"]
+                  "@/components/menu/MenuCategoryBrowser",
+                  "@/app/actions/menu/softDeleteMenu"]
 imports:         ["react", "next/server", "next/link", "next/navigation",
                   "lucide-react", "@/lib/db", "@/lib/utils",
                   "@/components/ui/card", "@/components/ui/badge",
                   "@/components/ui/button",
-                  "@/components/menu/MenuCategoryBrowser"]
+                  "@/components/menu/MenuCategoryBrowser",
+                  "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/components/team-menus-section"]
 exports:         ["default TeamDetailPage"]
 useBy:           []
 
 userStories:     ["*en tant que je veux consulter une équipe",
+                  "*en tant que je veux voir et gérer les menus de la team",
                   "*en tant que je veux parcourir la carte par catégorie",
                   "*en tant que je veux que les catégories et les plats soient triés par ordre d'affichage"]
 status:          wip
 pathChecked:     ✔true
 metaDataChecked: ✔true
-scriptChecked:   ✔true
+scriptChecked:   ✘false
 */
 
 import { Suspense } from "react";
 import { connection } from "next/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import {
-  ArrowLeft,
-  BookOpen,
-  ChefHat,
-  CircleDot,
-  LayoutGrid,
-  Pencil,
-  Plus,
-  Sparkles,
-  Users,
-} from "lucide-react";
+import { ArrowLeft, ChefHat, Pencil, Plus, Sparkles } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { cn } from "@/lib/utils";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import {
@@ -68,6 +74,10 @@ import {
   type BrowserSection,
   type BrowserItem,
 } from "@/components/menu/MenuCategoryBrowser";
+import {
+  TeamMenusSection,
+  type MenuSummary,
+} from "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/components/team-menus-section";
 
 type PageProps = {
   params: Promise<{ wslug: string; tslug: string }>;
@@ -84,70 +94,6 @@ function normalize(value: string): string {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Stat tile
-// ─────────────────────────────────────────────────────────────────────────────
-
-type StatTone = "blue" | "violet" | "emerald" | "amber" | "rose";
-
-const STAT_TONES: Record<StatTone, { icon: string; ring: string }> = {
-  blue: {
-    icon: "bg-blue-500/10 text-blue-600 dark:bg-blue-500/15 dark:text-blue-400",
-    ring: "group-hover:ring-blue-500/20",
-  },
-  violet: {
-    icon: "bg-violet-500/10 text-violet-600 dark:bg-violet-500/15 dark:text-violet-400",
-    ring: "group-hover:ring-violet-500/20",
-  },
-  emerald: {
-    icon: "bg-emerald-500/10 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400",
-    ring: "group-hover:ring-emerald-500/20",
-  },
-  amber: {
-    icon: "bg-amber-500/10 text-amber-600 dark:bg-amber-500/15 dark:text-amber-400",
-    ring: "group-hover:ring-amber-500/20",
-  },
-  rose: {
-    icon: "bg-rose-500/10 text-rose-600 dark:bg-rose-500/15 dark:text-rose-400",
-    ring: "group-hover:ring-rose-500/20",
-  },
-};
-
-type StatTileProps = {
-  icon: React.ComponentType<{ className?: string }>;
-  label: string;
-  value: number | string;
-  tone: StatTone;
-};
-
-function StatTile({ icon: Icon, label, value, tone }: StatTileProps) {
-  const palette = STAT_TONES[tone];
-  return (
-    <div
-      className={cn(
-        "group relative flex items-center gap-3 overflow-hidden rounded-xl border bg-card p-4 shadow-sm transition-all",
-        "hover:-translate-y-0.5 hover:shadow-md hover:ring-1",
-        palette.ring,
-      )}
-    >
-      <div
-        className={cn(
-          "flex h-11 w-11 shrink-0 items-center justify-center rounded-lg",
-          palette.icon,
-        )}
-      >
-        <Icon className="h-5 w-5" />
-      </div>
-      <div className="min-w-0">
-        <p className="truncate text-xs font-medium uppercase tracking-wide text-muted-foreground">
-          {label}
-        </p>
-        <p className="text-2xl font-bold tabular-nums leading-tight">{value}</p>
-      </div>
-    </div>
-  );
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
 // Skeleton
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -155,9 +101,9 @@ function TeamDetailSkeleton() {
   return (
     <div className="flex flex-col gap-8">
       <div className="h-40 animate-pulse rounded-2xl bg-muted/50" />
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {Array.from({ length: 4 }).map((_, i) => (
-          <div key={i} className="h-20 animate-pulse rounded-xl bg-muted/50" />
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {Array.from({ length: 2 }).map((_, i) => (
+          <div key={i} className="h-32 animate-pulse rounded-xl bg-muted/50" />
         ))}
       </div>
       <div className="h-64 animate-pulse rounded-xl bg-muted/50" />
@@ -187,8 +133,6 @@ async function TeamDetailContent({ params }: PageProps) {
       slug: true,
       description: true,
       status: true,
-      displayOrder: true,
-      _count: { select: { members: true } },
     },
   });
   if (!team) notFound();
@@ -228,6 +172,23 @@ async function TeamDetailContent({ params }: PageProps) {
     },
   });
 
+  // ── Résumé des menus pour TeamMenusSection ──
+  const menusSummary: MenuSummary[] = menus.map((m) => {
+    const sectionNames = new Set(m.sections.map((s) => s.name));
+    const itemCount = items.filter(
+      (i) => i.Section && sectionNames.has(i.Section),
+    ).length;
+    return {
+      id: m.id,
+      name: m.name,
+      description: m.description,
+      status: m.status as "ACTIVE" | "INACTIVE" | "ARCHIVED",
+      sectionCount: m.sections.length,
+      itemCount,
+    };
+  });
+
+  // ── Browser : sections + items fusionnés (comme avant) ──
   const sectionsByName = new Map<string, BrowserSection>();
   for (const menu of menus) {
     for (const s of menu.sections) {
@@ -281,7 +242,6 @@ async function TeamDetailContent({ params }: PageProps) {
   }
 
   const menuCount = menus.length;
-  const sectionCount = browserSections.length;
   const itemCount = items.length;
 
   const base = `/business/workspace/${workspace.slug}/teams/${team.slug}`;
@@ -379,77 +339,47 @@ async function TeamDetailContent({ params }: PageProps) {
         </div>
       </section>
 
-      {/* Stats */}
-      <section
-        aria-label="Statistiques de l'équipe"
-        className="grid grid-cols-2 gap-3 sm:grid-cols-4"
-      >
-        <StatTile
-          icon={Users}
-          label="Membres"
-          value={team._count.members}
-          tone="blue"
-        />
-        <StatTile
-          icon={BookOpen}
-          label="Menus"
-          value={menuCount}
-          tone="violet"
-        />
-        <StatTile
-          icon={LayoutGrid}
-          label="Sections"
-          value={sectionCount}
-          tone="emerald"
-        />
-        <StatTile icon={ChefHat} label="Plats" value={itemCount} tone="amber" />
-      </section>
+      {/* NOUVEAU : section Menus (CRUD) */}
+      <TeamMenusSection
+        workspaceSlug={workspace.slug}
+        teamSlug={team.slug}
+        menus={menusSummary}
+      />
 
-      {/* Ordre + éventuelle autre méta */}
-      <section className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-        <CircleDot className="h-3.5 w-3.5" />
-        <span>
-          Ordre d&apos;affichage&nbsp;:{" "}
-          <span className="font-semibold text-foreground tabular-nums">
-            {team.displayOrder}
-          </span>
-        </span>
-      </section>
-
-      {/* Contenu : browser ou empty state */}
-      {itemCount === 0 ? (
-        <Card className="border-dashed">
-          <CardContent className="flex flex-col items-center gap-4 py-12 text-center">
-            <div className="flex h-16 w-16 items-center justify-center rounded-full bg-muted">
-              <ChefHat className="h-8 w-8 text-muted-foreground" />
-            </div>
-            <div className="flex flex-col gap-1">
-              <CardTitle className="text-base">Aucun plat</CardTitle>
-              <p className="max-w-md text-sm text-muted-foreground">
-                {menuCount === 0
-                  ? "Aucune carte pour ce restaurant. Créez une carte pour commencer."
-                  : "Cette carte ne contient encore aucun plat."}
-              </p>
-            </div>
-            <Link
-              href={`${base}/menu`}
-              className={cn(buttonVariants({ size: "sm" }), "gap-1.5")}
-            >
-              <Plus className="h-4 w-4" />
-              {menuCount === 0 ? "Créer une carte" : "Gérer la carte"}
-            </Link>
-          </CardContent>
-        </Card>
-      ) : (
-        <section aria-label="Carte du restaurant">
-          <MenuCategoryBrowser
-            sections={browserSections}
-            itemsBySection={itemsBySection}
-            uncategorizedKey={UNCATEGORIZED_KEY}
-            uncategorizedLabel="Sans catégorie"
-          />
-        </section>
-      )}
+      {/* Browser (sections + plats) — uniquement s'il y a des menus */}
+      {menuCount > 0 ? (
+        itemCount === 0 ? (
+          <Card className="border-dashed">
+            <CardContent className="flex flex-col items-center gap-4 py-12 text-center">
+              <div className="flex h-16 w-16 items-center justify-center rounded-full bg-muted">
+                <ChefHat className="h-8 w-8 text-muted-foreground" />
+              </div>
+              <div className="flex flex-col gap-1">
+                <CardTitle className="text-base">Aucun plat</CardTitle>
+                <p className="max-w-md text-sm text-muted-foreground">
+                  Cette carte ne contient encore aucun plat.
+                </p>
+              </div>
+              <Link
+                href={`${base}/menu`}
+                className={cn(buttonVariants({ size: "sm" }), "gap-1.5")}
+              >
+                <Plus className="h-4 w-4" />
+                Gérer la carte
+              </Link>
+            </CardContent>
+          </Card>
+        ) : (
+          <section aria-label="Carte du restaurant">
+            <MenuCategoryBrowser
+              sections={browserSections}
+              itemsBySection={itemsBySection}
+              uncategorizedKey={UNCATEGORIZED_KEY}
+              uncategorizedLabel="Sans catégorie"
+            />
+          </section>
+        )
+      ) : null}
     </div>
   );
 }

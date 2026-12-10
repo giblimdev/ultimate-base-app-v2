@@ -1,89 +1,43 @@
 /*
-path :           components/scrum/TaskBoard.tsx
+path :           app/(app)/scrum/components/TaskBoard.tsx
 tag :            ["scrum", "task", "board", "crud", "client", "json",
-                  "view-mode", "dnd", "kanban", "colors"]
+                  "view-mode", "dnd", "kanban", "colors", "duplicate", "edit"]
 projectId:       <UltimateBaseApp>
 type :           component
 generic:         false
 
 role:            Board CRUD des tâches d'un projet Scrum. Composant client.
-                 Formulaire ajout, toggle done, suppression, JsonEditor
-                 permissif, toolbar sticky + DnD vertical (list/grid) +
-                 vue kanban (À faire / Terminé) via ScrumSortableView
-                 branché sur reorderTasks + persistance du mode via
-                 updateViewMode. Depuis cette version : plus de state local
-                 `tasks` ni de useEffect de synchronisation (React 19 :
-                 setState dans un effect = render en cascade). Le rendu lit
-                 directement `initialTasks` ; après chaque mutation,
-                 `router.refresh()` remonte le composant avec les
-                 nouvelles props. Conserve intégralement le CRUD et le
-                 JsonEditor existants. Reçoit userStories pour le select
-                 de rattachement.
-                 NOUVEAU : chaque carte reçoit une couleur cyclique stable
-                 (via itemColorById(task.id), hash sur l'id) — bordure
-                 gauche épaisse colorée + hover du bouton Supprimer
-                 inchangé (rose destructif). La couleur ne change pas lors
-                 d'un réordonnancement DnD (contrairement à un index de
-                 position). Le toggle done est fusionné dans la carte
-                 colorée (bouton + zone texte).
-                 "use client" justifié : handlers, DndContext via
-                 ScrumSortableView.
+                 Formulaire ajout, toggle done, édition inline (titre +
+                 usId), duplication, suppression, JsonEditor permissif,
+                 toolbar sticky + DnD vertical (list/grid) + vue kanban
+                 via ScrumSortableView branché sur reorderTasks +
+                 persistance du mode via updateViewMode.
+                 Chaque carte porte 3 actions à droite :
+                 - Pencil  → édition inline (remplace le contenu par un
+                             Input titre + Select US + boutons Check/X) ;
+                 - Copy    → duplicateTask côté serveur, puis refresh ;
+                 - Trash2  → suppression.
+                 Plus de state local `tasks` : le rendu lit `initialTasks`
+                 et `router.refresh()` remonte les props après mutation.
+                 Couleur cyclique stable par carte (itemColorById(task.id)).
 
 flow:            TaskBoard({ scrumId, initialTasks, userStories, mode,
                  onViewModePersist }) → formulaire ajout → addTask →
-                 router.refresh() (remonte avec nouvelles props) →
-                 ScrumSortableView (items=initialTasks,
-                 renderItem=TaskItem + bordure colorée, allowKanban,
-                 renderKanban=TaskKanbanBoard) → DnD → reorderTasks →
-                 router.refresh() → toggle done → updateTask →
-                 suppression → removeTask → JsonEditor → onApply →
-                 boucle add/update → router.refresh().
+                 router.refresh() → ScrumSortableView (items=initialTasks,
+                 renderItem=carte colorée avec Edit/Copy/Trash) → DnD →
+                 reorderTasks → toggle done → updateTask → édition inline
+                 → updateTask → duplication → duplicateTask → suppression
+                 → removeTask → JsonEditor → onApply → boucle add/update
+                 → router.refresh().
 
 ecosystem:       Scrum = [
-                   "@/app/(app)/scrum/actions/epic.ts",
-                   "@/app/(app)/scrum/actions/feature.ts",
-                   "@/app/(app)/scrum/actions/persona.ts",
-                   "@/app/(app)/scrum/actions/project.ts",
-                   "@/app/(app)/scrum/actions/sprint.ts",
                    "@/app/(app)/scrum/actions/task.ts",
-                   "@/app/(app)/scrum/actions/us.ts",
-                   "@/app/(app)/scrum/page.tsx",
-                   "@/app/(app)/scrum/projects/[projectId]/edit/page.tsx",
-                   "@/app/(app)/scrum/projects/[projectId]/epics/page.tsx",
-                   "@/app/(app)/scrum/projects/[projectId]/features/page.tsx",
-                   "@/app/(app)/scrum/projects/[projectId]/page.tsx",
-                   "@/app/(app)/scrum/projects/[projectId]/personas/page.tsx",
-                   "@/app/(app)/scrum/projects/[projectId]/project-detail-content.tsx",
-                   "@/app/(app)/scrum/projects/[projectId]/sprints/page.tsx",
-                   "@/app/(app)/scrum/projects/[projectId]/tasks/page.tsx",
-                   "@/app/(app)/scrum/projects/[projectId]/us/page.tsx",
-                   "@/app/(app)/scrum/projects/new/page.tsx",
-                   "@/app/(app)/scrum/projects/page.tsx",
-                   "@/components/scrum/EpicBoard.tsx",
-                   "@/components/scrum/FeatureBoard.tsx",
-                   "@/components/scrum/JsonEditor.tsx",
-                   "@/components/scrum/PersonaBoard.tsx",
-                   "@/components/scrum/ProjectForm.tsx",
-                   "@/components/scrum/ProjectSummaryCard.tsx",
-                   "@/components/scrum/ScrumSortableView.tsx",
-                   "@/components/scrum/SortableItem.tsx",
-                   "@/components/scrum/SprintBoard.tsx",
                    "@/components/scrum/TaskBoard.tsx",
+                   "@/components/scrum/ScrumSortableView.tsx",
+                   "@/components/scrum/JsonEditor.tsx",
                    "@/components/scrum/TaskKanbanBoard.tsx",
-                   "@/components/scrum/UserStoryBoard.tsx",
-                   "@/components/scrum/ViewModeToggle.tsx",
                    "@/components/scrum/items/TaskItem.tsx",
-                   "@/lib/scrum/access.ts",
-                   "@/lib/scrum/defaults.ts",
                    "@/lib/scrum/item-colors.ts",
-                   "@/lib/scrum/json-io.ts",
-                   "@/lib/scrum/mutations.ts",
-                   "@/lib/scrum/queries.ts",
-                   "@/lib/scrum/schema.ts",
-                   "@/lib/scrum/types.ts",
-                   "@/lib/scrum/use-reorderable-list.ts",
-                   "@/lib/scrum/use-view-mode.ts",
-                   "@/lib/scrum/view-mode.ts",
                  ]
 relatedFiles:    ["@/app/(app)/scrum/actions/task.ts",
                   "@/app/(app)/scrum/components/ScrumSortableView.tsx",
@@ -110,22 +64,25 @@ useBy:           ["@/app/(app)/scrum/projects/[projectId]/tasks/page.tsx"]
 userStories:     ["*en tant qu'utilisateur je veux gérer les tâches d'un projet",
                   "*en tant qu'utilisateur je veux basculer list/grid/kanban et réordonner par DnD",
                   "*en tant qu'utilisateur je veux ajouter des tâches en collant un JSON simplifié",
-                  "*en tant qu'utilisateur je veux distinguer chaque tâche par sa bordure colorée"]
+                  "*en tant qu'utilisateur je veux distinguer chaque tâche par sa bordure colorée",
+                  "*en tant qu'utilisateur je veux éditer une tâche (titre + US) sans quitter le board",
+                  "*en tant qu'utilisateur je veux dupliquer une tâche en un clic"]
 status:          wip
 pathChecked:     ✔true
 metaDataChecked: ✔true
-scriptChecked:   ✔true
+scriptChecked:   ✘false
 */
 
 "use client";
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Trash2, Check } from "lucide-react";
+import { Plus, Trash2, Check, X, Copy, Pencil } from "lucide-react";
 import {
   addTask,
   updateTask,
   removeTask,
+  duplicateTask,
   reorderTasks,
 } from "@/app/(app)/scrum/actions/task";
 import type { Task, UserStory, ViewMode } from "@/lib/scrum/types";
@@ -158,6 +115,8 @@ export type TaskBoardProps = {
   ) => Promise<{ ok: boolean; error?: string }>;
 };
 
+const NO_US = "__none__";
+
 export function TaskBoard({
   scrumId,
   initialTasks,
@@ -169,8 +128,14 @@ export function TaskBoard({
   const [pending, setPending] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
+  // Formulaire ajout
   const [newTitle, setNewTitle] = React.useState("");
-  const [newUsId, setNewUsId] = React.useState<string>("__none__");
+  const [newUsId, setNewUsId] = React.useState<string>(NO_US);
+
+  // Édition inline
+  const [editingId, setEditingId] = React.useState<string | null>(null);
+  const [editTitle, setEditTitle] = React.useState("");
+  const [editUsId, setEditUsId] = React.useState<string>(NO_US);
 
   const run = async (fn: () => Promise<{ ok: boolean; error?: string }>) => {
     setPending(true);
@@ -195,12 +160,12 @@ export function TaskBoard({
         scrumId,
         data: {
           title: newTitle.trim(),
-          usId: newUsId === "__none__" ? null : newUsId,
+          usId: newUsId === NO_US ? null : newUsId,
         },
       }),
     );
     setNewTitle("");
-    setNewUsId("__none__");
+    setNewUsId(NO_US);
   };
 
   const toggleDone = async (task: Task) => {
@@ -213,8 +178,39 @@ export function TaskBoard({
     );
   };
 
+  const startEdit = (task: Task) => {
+    setEditingId(task.id);
+    setEditTitle(task.title);
+    setEditUsId(task.usId ?? NO_US);
+  };
+
+  const cancelEdit = () => {
+    setEditingId(null);
+    setEditTitle("");
+    setEditUsId(NO_US);
+  };
+
+  const handleUpdate = async (taskId: string) => {
+    if (!editTitle.trim()) return;
+    await run(() =>
+      updateTask({
+        scrumId,
+        taskId,
+        patch: {
+          title: editTitle.trim(),
+          usId: editUsId === NO_US ? null : editUsId,
+        },
+      }),
+    );
+    cancelEdit();
+  };
+
   const handleRemove = async (taskId: string) => {
     await run(() => removeTask({ scrumId, entity: "task", entityId: taskId }));
+  };
+
+  const handleDuplicate = async (taskId: string) => {
+    await run(() => duplicateTask({ scrumId, taskId }));
   };
 
   const handleJsonApply = async (parsed: unknown) => {
@@ -282,13 +278,13 @@ export function TaskBoard({
               <Label>User Story</Label>
               <Select
                 value={newUsId}
-                onValueChange={(v) => setNewUsId(v ?? "__none__")}
+                onValueChange={(v) => setNewUsId(v ?? NO_US)}
               >
                 <SelectTrigger>
                   <SelectValue placeholder="Aucune" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="__none__">Aucune</SelectItem>
+                  <SelectItem value={NO_US}>Aucune</SelectItem>
                   {userStories.map((u) => (
                     <SelectItem key={u.id} value={u.id}>
                       {u.title}
@@ -322,6 +318,62 @@ export function TaskBoard({
         renderItem={(task) => {
           const color = itemColorById(task.id);
 
+          // ── Mode édition inline ──
+          if (editingId === task.id) {
+            return (
+              <div
+                className={cn(
+                  "flex flex-col gap-2 rounded-md border border-border/60 bg-card/40 p-3",
+                  color.borderL,
+                )}
+              >
+                <Input
+                  value={editTitle}
+                  onChange={(e) => setEditTitle(e.target.value)}
+                  placeholder="Titre de la tâche"
+                  disabled={pending}
+                  autoFocus
+                />
+                <Select
+                  value={editUsId}
+                  onValueChange={(v) => setEditUsId(v ?? NO_US)}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Aucune" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NO_US}>Aucune</SelectItem>
+                    {userStories.map((u) => (
+                      <SelectItem key={u.id} value={u.id}>
+                        {u.title}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <div className="flex gap-2">
+                  <Button
+                    size="xs"
+                    onClick={() => handleUpdate(task.id)}
+                    disabled={pending || !editTitle.trim()}
+                  >
+                    <Check className="size-3" aria-hidden />
+                    Enregistrer
+                  </Button>
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    onClick={cancelEdit}
+                    disabled={pending}
+                  >
+                    <X className="size-3" aria-hidden />
+                    Annuler
+                  </Button>
+                </div>
+              </div>
+            );
+          }
+
+          // ── Mode lecture : toggle + Pencil + Copy + Trash ──
           return (
             <div
               className={cn(
@@ -348,16 +400,41 @@ export function TaskBoard({
                 </span>
                 <TaskItem task={task} />
               </button>
-              <Button
-                size="icon-xs"
-                variant="ghost"
-                onClick={() => handleRemove(task.id)}
-                disabled={pending}
-                aria-label="Supprimer"
-                className="shrink-0 hover:bg-rose-500/10 hover:text-rose-700 dark:hover:text-rose-300"
-              >
-                <Trash2 className="size-3" aria-hidden />
-              </Button>
+              <div className="flex shrink-0 items-center gap-0.5">
+                <Button
+                  size="icon-xs"
+                  variant="ghost"
+                  onClick={() => startEdit(task)}
+                  disabled={pending}
+                  aria-label="Éditer"
+                  title="Éditer"
+                  className="hover:bg-amber-500/10 hover:text-amber-700 dark:hover:text-amber-300"
+                >
+                  <Pencil className="size-3" aria-hidden />
+                </Button>
+                <Button
+                  size="icon-xs"
+                  variant="ghost"
+                  onClick={() => handleDuplicate(task.id)}
+                  disabled={pending}
+                  aria-label="Dupliquer"
+                  title="Dupliquer"
+                  className="hover:bg-sky-500/10 hover:text-sky-700 dark:hover:text-sky-300"
+                >
+                  <Copy className="size-3" aria-hidden />
+                </Button>
+                <Button
+                  size="icon-xs"
+                  variant="ghost"
+                  onClick={() => handleRemove(task.id)}
+                  disabled={pending}
+                  aria-label="Supprimer"
+                  title="Supprimer"
+                  className="hover:bg-rose-500/10 hover:text-rose-700 dark:hover:text-rose-300"
+                >
+                  <Trash2 className="size-3" aria-hidden />
+                </Button>
+              </div>
             </div>
           );
         }}

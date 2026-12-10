@@ -101,7 +101,7 @@ const TEXT_EXTENSIONS = new Set([
   ".sql",
 ]);
 
-const MAX_DEPTH = 8;
+const MAX_DEPTH = 15;
 
 export type FileNode =
   | { kind: "dir"; name: string; path: string; children: FileNode[] }

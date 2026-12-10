@@ -101,7 +101,7 @@ async function MenuItemsList({ params, searchParams }: PageProps) {
 
   return (
     <>
-      <header className="flex flex-wrap items-center justify-between gap-3">
+      <header className="m-8 flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
             Tous les plats — {team.name}

@@ -1,25 +1,36 @@
 /*
 path :           app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/[rslug]/page.tsx
-tag :            ["page", "recipe", "detail", "server", "blocking-route"]
+tag :            ["page", "recipe", "detail", "server", "blocking-route", "ingredient-linker"]
 projectId:       <UltimateBaseApp>
 type:            page
 generic:         false
 
-role:            Page détail d'une recette. Page authentifiée et team-scoped :
-                 resolveRecipeContext dépend de la session Better Auth, qui
-                 n'est pas prérendable → `export const instant = false`
-                 déclare la route comme blocking. Résout le contexte, fetch
-                 par slug via findRecipeBySlug, notFound() si absent, puis
-                 rend RecipeDetail avec breadcrumb + hero gradient (icône,
+role:            Page détail d'une recette. Page authentifiée et
+                 team-scoped : resolveRecipeContext dépend de la session
+                 Better Auth, qui n'est pas prérendable →
+                 `export const instant = false` déclare la route comme
+                 blocking. Résout le contexte, fetch par slug via
+                 findRecipeBySlug, notFound() si absent, puis rend
+                 RecipeDetail avec breadcrumb + hero gradient (icône,
                  badges catégorie/cuisine/difficulté, actions Modifier /
                  Retour). Les CTA sont des <Link> stylés avec
                  buttonVariants (navigation, pas bouton).
+                 NOUVEAU : sous RecipeDetail, un panneau
+                 « Rattacher les ingrédients au référentiel » qui liste
+                 chaque RecipeIngredient et permet de le rattacher /
+                 détacher / créer à la volée via RecipeIngredientsLinker.
+                 La persistance est immédiate (Server Actions dédiées),
+                 indépendamment du formulaire d'édition — évite tout
+                 conflit react-hook-form. 
 
 flow:            params → resolveRecipeContext (auth) → findRecipeBySlug →
-                 notFound() ou <RecipeDetail />.
+                 notFound() ou <RecipeDetail /> + <RecipeIngredientsLinker
+                 ingredients={recipe.ingredients.map(ri => ({ id, name,
+                 ingredientId }))} />.
 
 ecosystem:       Recipe = [voir entête partagée]
 relatedFiles:    ["@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/components/recipe-detail.tsx",
+                  "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/components/recipe-ingredients-linker.tsx",
                   "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/services/recipe.service.ts",
                   "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/action/recipe.ts"]
 imports:         ["next/link",
@@ -31,14 +42,17 @@ imports:         ["next/link",
                   "@/lib/utils",
                   "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/action/recipe",
                   "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/services/recipe.service",
-                  "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/components/recipe-detail"]
+                  "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/components/recipe-detail",
+                  "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/components/recipe-ingredients-linker"]
 exports:         ["default", "instant"]
 useBy:           []
 
-userStories:     ["*en tant qu'utilisateur je veux consulter une recette complète"]
+userStories:     ["*en tant qu'utilisateur je veux consulter une recette complète",
+                  "*en tant qu'utilisateur je veux rattacher les ingrédients de ma recette au référentiel pour hériter des allergènes",
+                  "*en tant qu'utilisateur je veux créer un ingrédient du référentiel à la volée s'il n'existe pas"]
 status:          planned
-pathChecked:     ✘false
-metaDataChecked: ✘false
+pathChecked:     ✔true
+metaDataChecked: ✔true
 scriptChecked:   ✘false
 */
 
@@ -51,6 +65,7 @@ import {
   ArrowLeft,
   ChefHat,
   Clock,
+  Link2,
   Pencil,
   Users,
   Utensils,
@@ -62,6 +77,7 @@ import { DIFFICULTY_META, RECIPE_STATUS_META } from "@/lib/constants";
 import { resolveRecipeContext } from "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/action/recipe";
 import { findRecipeBySlug } from "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/services/recipe.service";
 import { RecipeDetail } from "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/components/recipe-detail";
+import { RecipeIngredientsLinker } from "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/components/recipe-ingredients-linker";
 
 type PageProps = {
   params: Promise<{ wslug: string; tslug: string; rslug: string }>;
@@ -198,6 +214,32 @@ export default async function RecipeDetailPage({ params }: PageProps) {
       </section>
 
       <RecipeDetail recipe={recipe} />
+
+      {/* ── NOUVEAU : rattachement au référentiel ── */}
+      <section
+        aria-label="Rattacher les ingrédients au référentiel"
+        className="rounded-2xl border bg-card p-5 shadow-sm"
+      >
+        <div className="mb-3 flex items-center gap-2">
+          <Link2 className="h-4 w-4 text-muted-foreground" aria-hidden />
+          <h2 className="text-base font-semibold">
+            Rattacher les ingrédients au référentiel
+          </h2>
+        </div>
+        <p className="mb-4 text-xs text-muted-foreground">
+          Rattachez chaque ingrédient à un ingrédient du référentiel pour
+          hériter de ses allergènes, ou détachez-le pour le rendre libre. Si
+          l&apos;ingrédient n&apos;existe pas encore, créez-le à la volée — il
+          sera immédiatement disponible pour toutes vos recettes.
+        </p>
+        <RecipeIngredientsLinker
+          ingredients={recipe.ingredients.map((ri) => ({
+            id: ri.id,
+            name: ri.name,
+            ingredientId: ri.ingredientId,
+          }))}
+        />
+      </section>
     </div>
   );
 }

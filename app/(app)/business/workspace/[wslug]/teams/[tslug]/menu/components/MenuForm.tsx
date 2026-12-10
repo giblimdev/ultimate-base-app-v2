@@ -31,7 +31,7 @@ userStories:     ["*en tant que je veux créer ou éditer une carte"]
 status:          wip
 pathChecked:     ✔true
 metaDataChecked: ✔true
-scriptChecked:   ✔true
+scriptChecked:   ✔true 
 */
 "use client";
 
@@ -98,7 +98,9 @@ export function MenuForm({
         };
 
   const [name, setName] = React.useState(initial.name);
-  const [description, setDescription] = React.useState(initial.description ?? "");
+  const [description, setDescription] = React.useState(
+    initial.description ?? "",
+  );
   const [displayOrder, setDisplayOrder] = React.useState(initial.displayOrder);
   const [status, setStatus] = React.useState<Status>(initial.status);
   const [pending, startTransition] = React.useTransition();
