@@ -1,20 +1,23 @@
 /*
 path :           app/api/upload/route.ts
 tag :            ["api", "upload", "image", "route"]
-projectId :      <UltimateBaseApp>
-type :           api-route
+projectId:       <UltimateBaseApp>
+type:            route
 generic:         false
 
 role:            API Route d'upload d'image minimaliste. Reçoit un
                  multipart/form-data avec un champ `file`, valide le MIME
                  et la taille, écrit le fichier dans /public/uploads/,
                  retourne { url: "/uploads/<basename>" }.
-                 Compatible `cacheComponents: true` (Next 16) : pas de
-                 `export const runtime`, Next choisit Node.js
-                 automatiquement grâce à l'usage de `fs`.
+                 ⚠️ PAS de `export const runtime = "nodejs"` :
+                 incompatible avec `cacheComponents: true` (Next 16).
+                 Next.js détecte Node.js automatiquement grâce à l'import
+                 de `node:fs/promises`.
+
 flow:            POST /api/upload → formData.get("file") → validate
                  (mime ∈ {jpeg,png,webp,gif}, size ≤ 5 Mo) → mkdir
                  public/uploads → writeFile → { url }.
+
 ecosystem:       Recipe = [
                    "@/app/api/upload/route.ts",
                    "@/app/(app)/business/workspace/[wslug]/teams/[tslug]/recipe/components/ui/image-upload.tsx",
@@ -35,8 +38,9 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 
-// ⚠️ PAS de `export const runtime` : interdit avec cacheComponents (Next 16).
-// Next.js détecte Node.js automatiquement à cause de l'import de `fs`.
+// ⚠️ AUCUN `export const runtime` ici.
+// Interdit par cacheComponents (Next 16). Next choisit Node.js tout seul
+// parce qu'on importe `node:fs/promises`.
 
 const MAX_SIZE = 5 * 1024 * 1024; // 5 Mo (doit matcher maxSizeMB du composant)
 
