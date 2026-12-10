@@ -1,7 +1,8 @@
 /*
-path :           components/scrum/DndBoard.tsx
+path :           app/(app)/scrum/components/DndBoard.tsx
 tag :            ["scrum", "dnd", "board", "client", "dnd-kit", "sortable",
-                  "move", "reorder", "task", "user-story", "epic", "sprint"]
+                  "move", "reorder", "task", "user-story", "epic", "sprint",
+                  "truncate"]
 projectId:       <UltimateBaseApp>
 type :           component
 generic:         true
@@ -18,13 +19,14 @@ role:            Board DnD réutilisable pour les 3 flux Scrum (Tasks → US,
                  erreurs. Après chaque move/reorder réussi, appelle
                  router.refresh() pour recharger les données serveur.
                  Depuis cette version : un id STABLE est fourni au
-                 <DndContext> via React.useId() (contractuel SSR/CSR)
-                 afin d'éviter l'erreur d'hydratation
-                 « aria-describedby="DndDescribedBy-0" vs -13 » causée
-                 par le compteur interne de dnd-kit qui diverge entre
-                 serveur et client. Si DndBoard est rendu plusieurs
-                 fois sur la même page, chaque instance obtient un id
-                 distinct (useId garantit l'unicité par arbre).
+                 <DndContext> via React.useId() (contractuel SSR/CSR).
+                 FIX OVERFLOW (kanban) : SortableItem est rendu avec
+                 `min-w-0 overflow-hidden`, le `label` et la `description`
+                 portent `truncate` (+ title pour tooltip). Le Card de
+                 colonne porte `min-w-0`. Un titre très long est coupé
+                 avec … au lieu de déborder de la carte. Ce correctif
+                 s'applique à TOUS les boards qui utilisent DndBoard
+                 (Task, UserStory, Epic, Feature, Sprint) en mode kanban.
 
 flow:            DndBoard({ items, columns, onMove, onReorder }) →
                  const dndId = React.useId() →
@@ -85,11 +87,12 @@ exports:         ["DndBoard", "DndItem", "DndColumn", "DndBoardProps"]
 useBy:           ["@/app/(app)/scrum/projects/[projectId]/dnd/page.tsx"]
 
 userStories:     ["*en tant qu'utilisateur je veux glisser-déposer mes entités entre colonnes",
-                  "*en tant qu'utilisateur je veux réordonner mes entités dans une colonne"]
+                  "*en tant qu'utilisateur je veux réordonner mes entités dans une colonne",
+                  "*en tant qu'utilisateur je veux que les titres longs ne débordent pas des cartes en kanban"]
 status:          wip
 pathChecked:     ✔true
 metaDataChecked: ✔true
-scriptChecked:   ✔true
+scriptChecked:   ✘false
 */
 "use client";
 
@@ -162,11 +165,18 @@ function SortableItem({
       style={style}
       {...listeners}
       {...attributes}
-      className="rounded-md border border-border bg-card p-2 text-sm shadow-sm"
+      className="min-w-0 overflow-hidden rounded-md border border-border bg-card p-2 text-sm shadow-sm"
     >
-      <div className="font-medium">{item.label}</div>
+      <div className="truncate font-medium" title={item.label}>
+        {item.label}
+      </div>
       {item.description && (
-        <div className="text-xs text-muted-foreground">{item.description}</div>
+        <div
+          className="truncate text-xs text-muted-foreground"
+          title={item.description}
+        >
+          {item.description}
+        </div>
       )}
     </div>
   );
@@ -187,14 +197,16 @@ function SortableColumn({
   return (
     <Card
       ref={setNodeRef}
-      className={`min-h-32 transition-colors ${
+      className={`min-h-32 min-w-0 transition-colors ${
         isOver ? "ring-2 ring-primary" : ""
       }`}
     >
       <CardHeader className="pb-2">
-        <CardTitle className="text-sm">{column.label}</CardTitle>
+        <CardTitle className="truncate text-sm" title={column.label}>
+          {column.label}
+        </CardTitle>
       </CardHeader>
-      <CardContent className="flex flex-col gap-2">
+      <CardContent className="flex min-w-0 flex-col gap-2">
         <SortableContext items={ids} strategy={verticalListSortingStrategy}>
           {items.length === 0 ? (
             <p className="text-xs text-muted-foreground">

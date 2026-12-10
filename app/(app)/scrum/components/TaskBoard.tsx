@@ -17,9 +17,13 @@ role:            Board CRUD des tâches d'un projet Scrum. Composant client.
                              Input titre + Select US + boutons Check/X) ;
                  - Copy    → duplicateTask côté serveur, puis refresh ;
                  - Trash2  → suppression.
-                 Plus de state local `tasks` : le rendu lit `initialTasks`
-                 et `router.refresh()` remonte les props après mutation.
-                 Couleur cyclique stable par carte (itemColorById(task.id)).
+                 FIX silent failure : run() attrape les erreurs (catch) et
+                 affiche un toast sonner en cas d'échec. Sans ce catch, si
+                 duplicateTask throw, l'utilisateur voit le bouton Copy
+                 « ne rien faire » (aucun feedback).
+                 Toast de succès aussi sur add/update/remove/duplicate.
+                 Logs console.info("[TaskBoard.run] ok:", fn.name) pour
+                 diagnostic — retirables une fois le bug résolu.
 
 flow:            TaskBoard({ scrumId, initialTasks, userStories, mode,
                  onViewModePersist }) → formulaire ajout → addTask →
@@ -32,11 +36,11 @@ flow:            TaskBoard({ scrumId, initialTasks, userStories, mode,
 
 ecosystem:       Scrum = [
                    "@/app/(app)/scrum/actions/task.ts",
-                   "@/components/scrum/TaskBoard.tsx",
-                   "@/components/scrum/ScrumSortableView.tsx",
-                   "@/components/scrum/JsonEditor.tsx",
-                   "@/components/scrum/TaskKanbanBoard.tsx",
-                   "@/components/scrum/items/TaskItem.tsx",
+                   "@/app/(app)/scrum/components/TaskBoard.tsx",
+                   "@/app/(app)/scrum/components/ScrumSortableView.tsx",
+                   "@/app/(app)/scrum/components/JsonEditor.tsx",
+                   "@/app/(app)/scrum/components/TaskKanbanBoard.tsx",
+                   "@/app/(app)/scrum/components/items/TaskItem.tsx",
                    "@/lib/scrum/item-colors.ts",
                  ]
 relatedFiles:    ["@/app/(app)/scrum/actions/task.ts",
@@ -47,7 +51,7 @@ relatedFiles:    ["@/app/(app)/scrum/actions/task.ts",
                   "@/lib/scrum/schema.ts",
                   "@/lib/scrum/types.ts",
                   "@/lib/utils.ts"]
-imports:         ["react", "next/navigation", "lucide-react",
+imports:         ["react", "next/navigation", "lucide-react", "sonner",
                   "@/app/(app)/scrum/actions/task",
                   "@/lib/scrum/types", "@/lib/scrum/schema",
                   "@/lib/scrum/item-colors", "@/lib/utils",
@@ -66,7 +70,9 @@ userStories:     ["*en tant qu'utilisateur je veux gérer les tâches d'un proje
                   "*en tant qu'utilisateur je veux ajouter des tâches en collant un JSON simplifié",
                   "*en tant qu'utilisateur je veux distinguer chaque tâche par sa bordure colorée",
                   "*en tant qu'utilisateur je veux éditer une tâche (titre + US) sans quitter le board",
-                  "*en tant qu'utilisateur je veux dupliquer une tâche en un clic"]
+                  "*en tant qu'utilisateur je veux dupliquer une tâche en un clic",
+                  "*en tant qu'utilisateur je veux que les titres longs ne débordent pas de la carte",
+                  "*en tant qu'utilisateur je veux un retour visuel (toast) quand une action échoue"]
 status:          wip
 pathChecked:     ✔true
 metaDataChecked: ✔true
@@ -78,6 +84,7 @@ scriptChecked:   ✘false
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Trash2, Check, X, Copy, Pencil } from "lucide-react";
+import { toast } from "sonner";
 import {
   addTask,
   updateTask,
@@ -128,25 +135,38 @@ export function TaskBoard({
   const [pending, setPending] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
-  // Formulaire ajout
   const [newTitle, setNewTitle] = React.useState("");
   const [newUsId, setNewUsId] = React.useState<string>(NO_US);
 
-  // Édition inline
   const [editingId, setEditingId] = React.useState<string | null>(null);
   const [editTitle, setEditTitle] = React.useState("");
   const [editUsId, setEditUsId] = React.useState<string>(NO_US);
 
-  const run = async (fn: () => Promise<{ ok: boolean; error?: string }>) => {
+  // ⚠️ FIX duplicate silencieux : catch + toast + log pour diagnostic.
+  const run = async (
+    fn: () => Promise<{ ok: boolean; error?: string }>,
+    successMessage?: string,
+  ) => {
     setPending(true);
     setError(null);
     try {
       const result = await fn();
+      // eslint-disable-next-line no-console
+      console.info("[TaskBoard.run] result:", result);
       if (!result.ok) {
-        setError(result.error ?? "Une erreur est survenue.");
+        const msg = result.error ?? "Une erreur est survenue.";
+        setError(msg);
+        toast.error(msg);
         return;
       }
+      if (successMessage) toast.success(successMessage);
       router.refresh();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Une erreur est survenue.";
+      // eslint-disable-next-line no-console
+      console.error("[TaskBoard.run] THROWN:", err);
+      setError(msg);
+      toast.error(msg);
     } finally {
       setPending(false);
     }
@@ -155,26 +175,30 @@ export function TaskBoard({
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTitle.trim()) return;
-    await run(() =>
-      addTask({
-        scrumId,
-        data: {
-          title: newTitle.trim(),
-          usId: newUsId === NO_US ? null : newUsId,
-        },
-      }),
+    await run(
+      () =>
+        addTask({
+          scrumId,
+          data: {
+            title: newTitle.trim(),
+            usId: newUsId === NO_US ? null : newUsId,
+          },
+        }),
+      "Tâche ajoutée",
     );
     setNewTitle("");
     setNewUsId(NO_US);
   };
 
   const toggleDone = async (task: Task) => {
-    await run(() =>
-      updateTask({
-        scrumId,
-        taskId: task.id,
-        patch: { done: !task.done },
-      }),
+    await run(
+      () =>
+        updateTask({
+          scrumId,
+          taskId: task.id,
+          patch: { done: !task.done },
+        }),
+      task.done ? "Tâche rouverte" : "Tâche terminée",
     );
   };
 
@@ -192,25 +216,35 @@ export function TaskBoard({
 
   const handleUpdate = async (taskId: string) => {
     if (!editTitle.trim()) return;
-    await run(() =>
-      updateTask({
-        scrumId,
-        taskId,
-        patch: {
-          title: editTitle.trim(),
-          usId: editUsId === NO_US ? null : editUsId,
-        },
-      }),
+    await run(
+      () =>
+        updateTask({
+          scrumId,
+          taskId,
+          patch: {
+            title: editTitle.trim(),
+            usId: editUsId === NO_US ? null : editUsId,
+          },
+        }),
+      "Tâche modifiée",
     );
     cancelEdit();
   };
 
   const handleRemove = async (taskId: string) => {
-    await run(() => removeTask({ scrumId, entity: "task", entityId: taskId }));
+    await run(
+      () => removeTask({ scrumId, entity: "task", entityId: taskId }),
+      "Tâche supprimée",
+    );
   };
 
   const handleDuplicate = async (taskId: string) => {
-    await run(() => duplicateTask({ scrumId, taskId }));
+    // eslint-disable-next-line no-console
+    console.info("[TaskBoard.handleDuplicate] click:", { scrumId, taskId });
+    await run(
+      () => duplicateTask({ scrumId, taskId }),
+      "Tâche dupliquée",
+    );
   };
 
   const handleJsonApply = async (parsed: unknown) => {
@@ -243,9 +277,14 @@ export function TaskBoard({
           });
         }
       }
+      toast.success("JSON importé");
       router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Erreur JSON.");
+      const msg = err instanceof Error ? err.message : "Erreur JSON.";
+      // eslint-disable-next-line no-console
+      console.error("[TaskBoard.handleJsonApply] THROWN:", err);
+      setError(msg);
+      toast.error(msg);
     } finally {
       setPending(false);
     }
@@ -318,7 +357,6 @@ export function TaskBoard({
         renderItem={(task) => {
           const color = itemColorById(task.id);
 
-          // ── Mode édition inline ──
           if (editingId === task.id) {
             return (
               <div
@@ -373,11 +411,10 @@ export function TaskBoard({
             );
           }
 
-          // ── Mode lecture : toggle + Pencil + Copy + Trash ──
           return (
             <div
               className={cn(
-                "flex items-center justify-between gap-2 rounded-md border border-border/60 bg-card/40 py-1.5 pr-1 pl-3",
+                "flex items-center justify-between gap-2 overflow-hidden rounded-md border border-border/60 bg-card/40 py-1.5 pr-1 pl-3",
                 color.borderL,
               )}
             >
@@ -385,7 +422,7 @@ export function TaskBoard({
                 type="button"
                 onClick={() => toggleDone(task)}
                 disabled={pending}
-                className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden text-left"
                 aria-label={task.done ? "Marquer non faite" : "Marquer faite"}
               >
                 <span

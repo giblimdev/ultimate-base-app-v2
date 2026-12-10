@@ -8,16 +8,10 @@ generic:         false
 
 role:            Server Actions CRUD des tâches d'un projet Scrum. Cinq
                  actions : addTask, updateTask, removeTask,
-                 duplicateTask, reorderTasks. Une tâche peut être
-                 rattachée à une US via usId (DnD tasks→US géré par
-                 dnd.ts, pas ici). Valide via Zod, appelle
-                 requireScrumOwner, charge l'arbre, mute tasks, réécrit
-                 via replaceScrumTree, revalidatePath. L'enum entity de
-                 removeEntityInputSchema est "task". duplicateTask
-                 clone une tâche existante (même usId, done remis à
-                 false, titre suffixé « (copie) » ou « (copie N) »),
+                 duplicateTask, reorderTasks.
+                 duplicateTask clone une tâche existante (même usId, done
+                 remis à false, titre suffixé « (copie) » ou « (copie N) »),
                  position en fin de liste.
-
 flow:            addTask({ scrumId, data }) → zod.safeParse → charge
                  tree → nextPosition(tree.tasks) → createTask → push →
                  replaceScrumTree → revalidatePath. updateTask({ scrumId,
@@ -28,7 +22,6 @@ flow:            addTask({ scrumId, data }) → zod.safeParse → charge
                  source.usId, done: false, position: nextPosition })
                  → push → replaceScrumTree. reorderTasks(scrumId,
                  orderedIds) → map position.
-
 ecosystem:       Scrum = [
                    "@/app/(app)/scrum/actions/epic.ts",
                    "@/app/(app)/scrum/actions/feature.ts",
@@ -37,30 +30,10 @@ ecosystem:       Scrum = [
                    "@/app/(app)/scrum/actions/sprint.ts",
                    "@/app/(app)/scrum/actions/task.ts",
                    "@/app/(app)/scrum/actions/us.ts",
-                   "@/app/(app)/scrum/page.tsx",
-                   "@/app/(app)/scrum/projects/[projectId]/edit/page.tsx",
-                   "@/app/(app)/scrum/projects/[projectId]/epics/page.tsx",
-                   "@/app/(app)/scrum/projects/[projectId]/features/page.tsx",
-                   "@/app/(app)/scrum/projects/[projectId]/page.tsx",
-                   "@/app/(app)/scrum/projects/[projectId]/personas/page.tsx",
-                   "@/app/(app)/scrum/projects/[projectId]/project-detail-content.tsx",
-                   "@/app/(app)/scrum/projects/[projectId]/sprints/page.tsx",
-                   "@/app/(app)/scrum/projects/[projectId]/tasks/page.tsx",
-                   "@/app/(app)/scrum/projects/[projectId]/us/page.tsx",
-                   "@/app/(app)/scrum/projects/new/page.tsx",
-                   "@/app/(app)/scrum/projects/page.tsx",
-                   "@/components/scrum/EpicBoard.tsx",
-                   "@/components/scrum/FeatureBoard.tsx",
-                   "@/components/scrum/JsonEditor.tsx",
-                   "@/components/scrum/PersonaBoard.tsx",
-                   "@/components/scrum/ProjectForm.tsx",
-                   "@/components/scrum/ProjectSummaryCard.tsx",
-                   "@/components/scrum/SprintBoard.tsx",
                    "@/components/scrum/TaskBoard.tsx",
-                   "@/components/scrum/UserStoryBoard.tsx",
+                   "@/components/scrum/TaskKanbanBoard.tsx",
                    "@/lib/scrum/access.ts",
                    "@/lib/scrum/defaults.ts",
-                   "@/lib/scrum/json-io.ts",
                    "@/lib/scrum/mutations.ts",
                    "@/lib/scrum/queries.ts",
                    "@/lib/scrum/schema.ts",
@@ -78,7 +51,7 @@ imports:         ["next/cache", "zod", "@/lib/scrum/queries",
                   "@/app/(app)/scrum/actions/project"]
 exports:         ["addTask", "updateTask", "removeTask",
                   "duplicateTask", "reorderTasks"]
-useBy:           ["@/components/scrum/TaskBoard.tsx",
+useBy:           ["@/app/(app)/scrum/components/TaskBoard.tsx",
                   "@/app/(app)/scrum/projects/[projectId]/tasks/page.tsx"]
 
 userStories:     ["*en tant qu'utilisateur je veux ajouter une tâche à une US",
